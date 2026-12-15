@@ -10,7 +10,9 @@ RUN npm run build
 
 FROM node:24.16.0-bookworm-slim
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng util-linux \
+    && rm -rf /var/lib/apt/lists/*
+ENV NODE_ENV=production PORT=3000 MAX_OCR_PAGES=10
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/out ./out

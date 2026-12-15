@@ -16,7 +16,8 @@ async function main() {
       server.once('error', reject);
       server.listen(config.port, '0.0.0.0', resolve);
     });
-    const stopRunner = startIngestionRunner({ db, ai, maxPages: config.limits.maxPdfPages, maxChunks: config.maxChunks });
+    const stopRunner = startIngestionRunner({ db, ai, maxPages: config.limits.maxPdfPages,
+      maxChunks: config.maxChunks, maxOcrPages: config.limits.maxOcrPages });
     console.log('SERVER_READY', config.port);
     function shutdown() {
       const timer = setTimeout(() => server.closeAllConnections(), 8000);

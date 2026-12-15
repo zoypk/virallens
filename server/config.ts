@@ -15,6 +15,7 @@ const environment = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   MAX_UPLOAD_BYTES: envInteger(20 * 1024 ** 2, 50 * 1024 ** 2),
   MAX_PDF_PAGES: envInteger(200, 500),
+  MAX_OCR_PAGES: z.coerce.number().int().min(0).max(10).default(0),
   MAX_DOCUMENTS_PER_USER: envInteger(10, 100),
   MAX_BYTES_PER_USER: envInteger(50 * 1024 ** 2, 500 * 1024 ** 2),
   MAX_CHUNKS_PER_DOCUMENT: envInteger(1200, 3000),
@@ -60,6 +61,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
     limits: {
       maxUploadBytes: values.MAX_UPLOAD_BYTES,
       maxPdfPages: values.MAX_PDF_PAGES,
+      maxOcrPages: values.MAX_OCR_PAGES,
       maxDocumentsPerUser: values.MAX_DOCUMENTS_PER_USER,
       maxBytesPerUser: values.MAX_BYTES_PER_USER,
     },

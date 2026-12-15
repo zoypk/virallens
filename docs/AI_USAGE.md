@@ -17,3 +17,7 @@ For a fictional finance report, Workers AI found the right value but first elide
 ## A sign lost during citation matching
 
 An independent AI review reproduced a positive currency claim from source text with a minus sign or accounting parentheses. The test used a verifier double that accepted the claim so it could exercise the deterministic quote check in isolation. The validator now keeps the sign and amount together for currency symbols and recognized uppercase currency codes. Tests cover complete signed quotes, truncated quotes, and positive claims that conflict with a signed source. This was a validator regression, separate from the live-model results. [Grounding](../server/rag/answer.ts) · [Regression tests](../tests/rag.test.ts)
+
+## A scan rejected because of a decorative border
+
+The first OCR confidence rule rejected the entire sample scan. The recognizer read INR 444 correctly and interpreted a full-width solid strip at the top of the page as two letters at very low confidence. A native and WASM comparison reproduced the artifact in both engines. Inspecting the reported raster region confirmed that it contained no letter shapes. The OCR path can omit that specific kind of uniform border with a warning while keeping its stricter confidence checks on numbers. [Tooling probe](TOOLING_EVALUATION.md) · [OCR tests](../tests/ocr.test.ts)

@@ -6,6 +6,12 @@ import {
   documentResponseSchema, errorSchema, type Answer,
 } from "../shared/api.js";
 
+export class LiveAppHttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
 export function liveApp(origin: string) {
   let cookie = "";
 
@@ -18,7 +24,8 @@ export function liveApp(origin: string) {
     });
     if (response.status !== expected) {
       const error = errorSchema.safeParse(await response.json().catch(() => null));
-      assert.fail(`${method} ${path.split("/").slice(0, 3).join("/")} returned ${response.status}${error.success ? ` (${error.data.error.code})` : ""}`);
+      throw new LiveAppHttpError(response.status,
+        `${method} ${path.split("/").slice(0, 3).join("/")} returned ${response.status}${error.success ? ` (${error.data.error.code})` : ""}`);
     }
     return response;
   }
@@ -52,14 +59,15 @@ export function liveApp(origin: string) {
     return acceptedSchema.parse(await json(path, "POST", data, 202)).document.id;
   }
 
-  async function waitForReady(id: string) {
-    for (let n = 0; n < 150; n++) {
+  async function waitForReady(id: string, maxWaitSeconds = 150) {
+    const deadline = performance.now() + maxWaitSeconds * 1000;
+    while (performance.now() < deadline) {
       const { document } = documentResponseSchema.parse(await json(`/api/documents/${id}`));
       if (document.status === "ready") return document;
       assert.notEqual(document.status, "failed", document.job?.errorCode ?? "Ingestion failed");
       await sleep(1_000);
     }
-    assert.fail("Ingestion did not become ready within 150 seconds");
+    assert.fail(`Ingestion did not become ready within ${maxWaitSeconds} seconds`);
   }
 
   async function conversation(...scope: string[]) {

@@ -165,7 +165,7 @@ function PdfCanvas({ document, page, excerpt }: { document: PDFDocumentProxy; pa
 export function SourceViewer({ citationId, onClose }: { citationId: string; onClose: () => void }) {
   const [citation, setCitation] = useState<Citation | null>(null);
   const [page, setPage] = useState(0);
-  const [pageText, setPageText] = useState<{ number: number; text: string } | null>(null);
+  const [pageText, setPageText] = useState<{ number: number; text: string; ocr: boolean } | null>(null);
   const [pageCount, setPageCount] = useState(0);
   const [error, setError] = useState('');
   const [pageError, setPageError] = useState('');
@@ -190,7 +190,7 @@ export function SourceViewer({ citationId, onClose }: { citationId: string; onCl
     const controller = new AbortController();
     request(`/api/documents/${citation.documentId}/pages/${page}?version=${citation.version}`, pageResponseSchema, { signal: controller.signal })
       .then(({ page: entry }) => {
-        if (!controller.signal.aborted) setPageText({ number: entry.page, text: entry.text });
+        if (!controller.signal.aborted) setPageText({ number: entry.page, text: entry.text, ocr: entry.ocr });
       }).catch((error: unknown) => { if (!controller.signal.aborted) setPageError(errorMessage(error)); });
     return () => controller.abort();
   }, [citation, page]);
@@ -201,6 +201,8 @@ export function SourceViewer({ citationId, onClose }: { citationId: string; onCl
   }
 
   const fileUrl = citation ? `/api/documents/${citation.documentId}/file?version=${citation.version}` : '';
+  const citedPage = page === citation?.page;
+  const ocr = citedPage ? citation?.ocr : pageText?.number === page && pageText.ocr;
   return (
     <>
       <header className="source-header">
@@ -217,10 +219,11 @@ export function SourceViewer({ citationId, onClose }: { citationId: string; onCl
           <span aria-live="polite">Page {page}{pageCount > 0 && ` of ${pageCount}`}</span>
           <button className="icon-button" type="button" aria-label="Next page" disabled={page >= pageCount} onClick={() => move(1)}><ChevronRight size={19} aria-hidden="true" /></button>
         </div>
-        <PdfPage fileUrl={fileUrl} page={page} excerpt={page === citation.page ? citation.excerpt : undefined} onPageCount={setPageCount} />
+        <PdfPage fileUrl={fileUrl} page={page} excerpt={citedPage && !ocr ? citation.excerpt : undefined} onPageCount={setPageCount} />
         <div className="source-excerpt">
-          <h3>{page === citation.page ? 'Cited excerpt' : 'Extracted page text'}</h3>
-          {page === citation.page ? <blockquote>{citation.excerpt}</blockquote>
+          <h3>{citedPage ? (ocr ? 'OCR-transcribed excerpt' : 'Cited excerpt') : (ocr ? 'OCR-transcribed page text' : 'Extracted page text')}</h3>
+          {ocr && <p>Check this transcription against the original scan.</p>}
+          {citedPage ? <blockquote>{citation.excerpt}</blockquote>
             : pageText?.number === page ? <p className="page-text">{pageText.text}</p>
               : <p role="status">{pageError || 'Loading page text…'}</p>}
         </div>

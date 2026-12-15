@@ -4,7 +4,7 @@ These are original, entirely fictional documents prepared for this handoff. They
 
 The application must not import these documents, expected answers, or scenario definitions as a production knowledge base. Only users' actual uploads enter their library. Tests can upload these PDFs through the same path as ordinary files.
 
-The reviewer guide offers byte-for-byte copies of `policy-v1.pdf` and `policy-v2.pdf` in `public/samples/`. If either fixture changes, update its public copy and verify both against `manifest.json`.
+The reviewer guide offers byte-for-byte copies of `policy-v1.pdf`, `policy-v2.pdf` and `scanned-only.pdf` in `public/samples/`. If a fixture changes, update its public copy and verify it against `manifest.json`.
 
 ## Files
 
@@ -17,8 +17,8 @@ The reviewer guide offers byte-for-byte copies of `policy-v1.pdf` and `policy-v2
 | `tenant-b-private.pdf` | 2 | Synthetic second-account marker and amount for isolation tests |
 | `conflicting-policy.pdf` | 1 | A parallel 20-day leave statement, with no precedence rule |
 | `long-manual.pdf` | 48 | A fact on page 37 and table on page 48 |
-| `scanned-only.pdf` | 1 | Raster page with no text layer; expected needs-OCR result |
-| `mixed-text-image.pdf` | 2 | Text cover plus image-only appendix; no silent complete-index claim |
+| `scanned-only.pdf` | 1 | Raster page with INR 444 on physical page 1, blocked when OCR is disabled |
+| `mixed-text-image.pdf` | 2 | Native-text cover and INR 444 in the scanned appendix on physical page 2 |
 | `encrypted.pdf` | 1 | Password-protected PDF; expected encrypted-file rejection |
 | `malformed.pdf` | Not a valid PDF | Intentionally incomplete bytes; expected invalid-file rejection |
 

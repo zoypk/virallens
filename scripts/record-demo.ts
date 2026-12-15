@@ -1,35 +1,44 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, writeFile } from "node:fs/promises";
 import { chromium, type Page } from "@playwright/test";
+import { librarySchema } from "../shared/api.js";
 
-const origin = process.env.LIVE_APP_ORIGIN ?? "http://localhost:3000";
-const directory = "work/demo";
+const origin = new URL(process.env.LIVE_APP_ORIGIN ?? "http://localhost:3000").origin;
 const viewport = { width: 1440, height: 900 };
 const captions: { at: number; text: string }[] = [];
 const start = performance.now();
 const mark = (text: string) => captions.push({ at: performance.now() - start, text });
-const beat = (page: Page, ms = 1_600) => page.waitForTimeout(ms);
+const beat = (page: Page, ms = 1_300) => page.waitForTimeout(ms);
 
 async function ask(page: Page, question: string, result: RegExp) {
   await page.getByLabel("Ask a question").fill(question);
   await beat(page, 800);
   await page.getByRole("button", { name: "Send question" }).click();
   await page.getByText(result).last().waitFor({ timeout: 75_000 });
-  await beat(page, 3_000);
+  await beat(page, 2_100);
+}
+
+async function removeDocument(page: Page, name: string) {
+  await page.getByRole("button", { name: `Delete ${name}`, exact: true }).click();
+  await beat(page);
+  await page.getByRole("button", { name: "Delete document", exact: true }).click();
+  await page.getByText(name, { exact: true }).first().waitFor({ state: "detached" });
 }
 
 function timestamp(ms: number) {
   return new Date(ms).toISOString().slice(11, 23).replace(".", ",");
 }
 
-await mkdir(directory, { recursive: true });
+await mkdir("work/demo", { recursive: true });
+const directory = await mkdtemp("work/demo/run-");
+console.log(`Recording directory ${directory}`);
 const browser = await chromium.launch();
 const context = await browser.newContext({ baseURL: origin, viewport, recordVideo: { dir: directory, size: viewport } });
 const page = await context.newPage();
 try {
   await page.goto("/");
   mark("ViralLens • Ask questions about your PDFs and inspect the source behind each answer.");
-  await beat(page, 3_200);
+  await beat(page, 2_000);
   await page.goto("/signup/");
   mark("A fresh account starts with an empty private library.");
   await page.getByLabel("Name", { exact: true }).fill("Demo Reviewer");
@@ -38,24 +47,20 @@ try {
   await beat(page);
   await page.getByRole("button", { name: "Create account" }).click();
   await page.waitForURL("**/app/");
-  await beat(page, 1_800);
+  await beat(page);
   mark("Upload a fictional policy. The PDF is indexed before chat uses it.");
   await page.getByLabel("Upload PDF").setInputFiles("fixtures/pdfs/policy-v1.pdf");
   await page.getByText("Ready", { exact: true }).waitFor({ timeout: 135_000 });
-  await beat(page, 2_200);
-  mark("The Workers AI answer reports 18 days and links to page 1.");
+  await beat(page);
+  mark("The current policy allows 18 days of annual leave.");
   const leave = "How much annual leave do full-time employees get?";
   await ask(page, leave, /18\s+(?:paid\s+|working\s+)?days/i);
-  await page.getByRole("button", { name: /Source \d+: policy-v1\.pdf, page 1/ }).first().click();
-  await page.getByRole("img", { name: "PDF page 1" }).waitFor();
-  await beat(page, 3_400);
-  await page.getByRole("button", { name: "Close source" }).click();
 
-  mark("Hotel caps sit next to meal caps. The second citation points to the original table.");
+  mark("The hotel cap citation highlights the evidence in the original table.");
   await ask(page, "What is the hotel reimbursement cap in India?", /3,?000/i);
   await page.getByRole("button", { name: /Source \d+: policy-v1\.pdf, page 2/ }).last().click();
   await page.getByRole("img", { name: "PDF page 2" }).waitFor();
-  await beat(page, 3_700);
+  await beat(page, 3_000);
   await page.getByRole("button", { name: "Close source" }).click();
   mark("If the policy cannot support a fact, the answer abstains.");
   await ask(page, "What is the CEO's personal phone number?", /couldn.t find enough supported evidence/i);
@@ -63,18 +68,29 @@ try {
   mark("Replace the policy. The previous version and retained chat leave the workspace.");
   await page.getByRole("button", { name: "Replace policy-v1.pdf" }).click();
   await page.getByLabel("New PDF").setInputFiles("fixtures/pdfs/policy-v2.pdf");
-  await beat(page, 2_100);
+  await beat(page);
   await page.getByRole("button", { name: "Replace document", exact: true }).click();
   await page.getByText("policy-v2.pdf", { exact: true }).first().waitFor();
   await page.getByText("Ready", { exact: true }).waitFor({ timeout: 135_000 });
   mark("The same question now returns 24 days from version 2.");
   await ask(page, leave, /24\s+(?:paid\s+|working\s+)?days/i);
   mark("Deleting the PDF also clears its retained derivatives and the account's chats.");
-  await page.getByRole("button", { name: "Delete policy-v2.pdf" }).click();
-  await beat(page, 2_000);
-  await page.getByRole("button", { name: "Delete document", exact: true }).click();
-  await page.getByText("policy-v2.pdf", { exact: true }).first().waitFor({ state: "detached" });
-  await beat(page, 2_500);
+  await removeDocument(page, "policy-v2.pdf");
+  await beat(page);
+
+  mark("This PDF has an image-only page. The app reads it with OCR as it indexes the scan.");
+  await page.getByLabel("Upload PDF").setInputFiles("fixtures/pdfs/scanned-only.pdf");
+  await page.getByText("Ready", { exact: true }).waitFor({ timeout: 135_000 });
+  mark("The OCR citation opens the original scan so you can verify the transcription.");
+  await ask(page, "What is the visitor meal allowance?", /(?:INR\s*444|444\s*(?:INR|(?:Indian )?rupees)|₹\s*444)/i);
+  await page.getByRole("button", { name: /Source \d+: scanned-only\.pdf, page 1/ }).first().click();
+  await page.getByText("OCR-transcribed excerpt", { exact: true }).waitFor();
+  await page.getByRole("img", { name: "PDF page 1" }).waitFor();
+  await beat(page, 3_000);
+  await page.getByRole("button", { name: "Close source" }).click();
+  mark("Delete the scan to clear the demo library.");
+  await removeDocument(page, "scanned-only.pdf");
+
   await page.setContent(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Decision I would defend</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#15221d;color:#f2efe5;font:26px system-ui}
@@ -86,14 +102,31 @@ main{margin:125px auto;max-width:1050px}header{color:#bfe0ab;font-weight:650;fon
 <small>Recorded against the production build with real Cloudflare Workers AI and fictional PDFs.</small>
 </main></html>`);
   mark("For contracts and policies, a useful answer has to reflect the current document.");
-  await beat(page, 8_000);
+  await beat(page, 6_000);
+} catch (error) {
+  try {
+    const library = await context.request.get("/api/library", { timeout: 15_000 });
+    if (library.status() !== 401) {
+      if (!library.ok()) throw new Error(`Library cleanup read failed with HTTP ${library.status()}`);
+      for (const document of librarySchema.parse(await library.json()).documents) {
+        const deleted = await context.request.delete(`/api/documents/${document.id}`, {
+          headers: { Origin: origin }, timeout: 15_000,
+        });
+        if (!deleted.ok()) throw new Error(`Document cleanup failed with HTTP ${deleted.status()}`);
+      }
+    }
+  } catch (cleanupError) {
+    throw new AggregateError([error, cleanupError], "Demo recording and document cleanup failed");
+  }
+  throw error;
 } finally {
-  await context.close();
-  const recorded = await page.video()?.path();
-  if (recorded) await rename(recorded, `${directory}/recording.webm`);
-  await browser.close();
+  try { await context.close(); }
+  finally { await browser.close(); }
 }
 
+const video = page.video();
+if (!video) throw new Error("Browser video was not recorded");
+await rename(await video.path(), `${directory}/recording.webm`);
 const finished = performance.now() - start;
 await writeFile(`${directory}/captions.srt`, captions.map(({ at, text }, index) =>
   `${index + 1}\n${timestamp(at)} --> ${timestamp(captions[index + 1]?.at ?? finished)}\n${text}\n`).join("\n"));

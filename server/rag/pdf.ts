@@ -2,8 +2,10 @@ import { isMainThread, parentPort, Worker, workerData } from "node:worker_thread
 import { getDocument, OPS, Util, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { TextItem } from "pdfjs-dist/types/src/display/api.js";
 import type { PageChunk } from "./chunks.js";
+import { maxImagePixels, maxOcrMs, oversizedImagePage, recognizePage, type OcrFailure, type OcrResult, type OcrText } from "./ocr.js";
 
-type PdfCode = "INVALID_PDF" | "ENCRYPTED_PDF" | "NEEDS_OCR" | "UNSUPPORTED_LAYOUT" | "PAGE_LIMIT_EXCEEDED";
+type PdfCode = "INVALID_PDF" | "ENCRYPTED_PDF" | "NEEDS_OCR" | "UNSUPPORTED_LAYOUT" | "PAGE_LIMIT_EXCEEDED"
+  | "IMAGE_LIMIT_EXCEEDED" | "OCR_PAGE_LIMIT" | OcrFailure;
 
 export class PdfError extends Error {
   readonly code: PdfCode;
@@ -33,7 +35,7 @@ type Block =
 export interface ExtractedPage {
   page: number;
   text: string;
-  layout: { width: number; height: number; blocks: Block[] };
+  layout: { width: number; height: number; blocks: Block[]; ocr?: true };
 }
 
 interface ExtractedPdf { pages: ExtractedPage[]; warnings: string[] }
@@ -290,7 +292,8 @@ async function assessGraphics(page: PDFPageProxy, width: number, height: number)
 }
 
 export async function extractPdf(bytes: Uint8Array, maxPages: number,
-  progress: (state: ExtractionProgress) => void = () => undefined): Promise<ExtractedPdf> {
+  progress: (state: ExtractionProgress) => void = () => undefined,
+  { readScan, checkImages }: { readScan?: (page: number) => Promise<OcrText>; checkImages?: () => Promise<void> } = {}): Promise<ExtractedPdf> {
   const loading = getDocument({
     data: Uint8Array.from(bytes),
     stopAtErrors: true,
@@ -300,7 +303,8 @@ export async function extractPdf(bytes: Uint8Array, maxPages: number,
     useWasm: false,
     isOffscreenCanvasSupported: false,
     isImageDecoderSupported: false,
-    // PDF.js uses a silent image omission for maxImageSize; preserve detection instead.
+    // PDF.js refuses to decode oversized images, but may still return a partial operator list.
+    maxImageSize: maxImagePixels,
     verbosity: 0,
   });
   try {
@@ -310,9 +314,12 @@ export async function extractPdf(bytes: Uint8Array, maxPages: number,
     const pages: ExtractedPage[] = [];
     const graphicsWarnings: number[] = [];
     const layoutWarnings: number[] = [];
+    const ocrPages: number[] = [];
+    const ocrBorders: number[] = [];
     let previousHeader: Header | undefined;
     let totalText = 0;
     progress({ done: 0, total: document.numPages });
+    await checkImages?.();
     for (let index = 1; index <= document.numPages; index += 1) {
       const page = await document.getPage(index);
       const viewport = page.getViewport({ scale: 1 });
@@ -321,23 +328,39 @@ export async function extractPdf(bytes: Uint8Array, maxPages: number,
           viewport.width <= 0 || viewport.height <= 0) throw new PdfError("UNSUPPORTED_LAYOUT");
       const { rows, rotated } = readRows(textItems(content.items), viewport.transform);
       const pageText = rows.map((row) => row.text).join("\n");
-      totalText += pageText.length;
-      if (pageText.length > 80_000 || totalText > 2_000_000) throw new PdfError("UNSUPPORTED_LAYOUT");
-      const graphics = await assessGraphics(page, viewport.width, viewport.height);
+      if (pageText.length > 80_000 || totalText + pageText.length > 2_000_000) throw new PdfError("UNSUPPORTED_LAYOUT", index);
+      const graphics = await assessGraphics(page, viewport.width, viewport.height)
+        .catch(() => { throw new PdfError("UNSUPPORTED_LAYOUT", index); });
       const letters = (pageText.match(/[\p{L}\p{N}]/gu) ?? []).length;
-      if (letters === 0 && (graphics.hasImage || graphics.hasDrawing) ||
-          letters < 40 && graphics.imageCoverage >= 0.25) throw new PdfError("NEEDS_OCR", index);
-      if (graphics.hasImage) graphicsWarnings.push(index);
-      const { blocks, header, ambiguous, text } = readBlocks(rows, index, findColumns(rows, viewport.width, previousHeader), previousHeader);
-      previousHeader = header;
-      if (ambiguous || rotated || /[\uFFFD\p{Co}]/u.test(pageText)) layoutWarnings.push(index);
-      pages.push({ page: index, text, layout: { width: viewport.width, height: viewport.height, blocks } });
+      const scan = letters === 0 && (graphics.hasImage || graphics.hasDrawing) || letters < 40 && graphics.imageCoverage >= 0.25;
+      const size = { width: viewport.width, height: viewport.height };
+      let extracted: ExtractedPage;
+      if (scan) {
+        if (!readScan) throw new PdfError("NEEDS_OCR", index);
+        const { lines, ignoredBorder } = await readScan(index);
+        const blocks: Block[] = lines.map((text) => ({ kind: "prose", text, boxes: [] }));
+        extracted = { page: index, text: lines.join("\n"), layout: { ...size, blocks, ocr: true } };
+        previousHeader = undefined;
+        ocrPages.push(index);
+        if (ignoredBorder) ocrBorders.push(index);
+      } else {
+        if (graphics.hasImage) graphicsWarnings.push(index);
+        const { blocks, header, ambiguous, text } = readBlocks(rows, index, findColumns(rows, viewport.width, previousHeader), previousHeader);
+        previousHeader = header;
+        if (ambiguous || rotated || /[\uFFFD\p{Co}]/u.test(pageText)) layoutWarnings.push(index);
+        extracted = { page: index, text, layout: { ...size, blocks } };
+      }
+      totalText += extracted.text.length;
+      if (extracted.text.length > 80_000 || totalText > 2_000_000) throw new PdfError("UNSUPPORTED_LAYOUT", index);
+      pages.push(extracted);
       page.cleanup();
       progress({ done: index, total: document.numPages });
     }
     if (!pages.some(({ text }) => /[\p{L}\p{N}]/u.test(text))) throw new PdfError("NEEDS_OCR");
     const where = (indices: number[]) => indices.length <= 8 ? indices.join(", ") : `${indices.slice(0, 8).join(", ")} and ${indices.length - 8} more`;
     const warnings: string[] = [];
+    if (ocrPages.length) warnings.push(`OCR transcribed PDF pages ${where(ocrPages)}. Verify exact wording and numbers on the originals.`);
+    if (ocrBorders.length) warnings.push(`OCR skipped solid border graphics on PDF pages ${where(ocrBorders)}.`);
     if (graphicsWarnings.length) warnings.push(`Images and their contents were skipped on PDF pages ${where(graphicsWarnings)}.`);
     if (layoutWarnings.length) warnings.push(`Text order or columns may be incomplete on PDF pages ${where(layoutWarnings)}. Check the original PDF.`);
     return { pages, warnings };
@@ -352,16 +375,38 @@ export async function extractPdf(bytes: Uint8Array, maxPages: number,
 
 type WorkerMessage =
   | { kind: "progress"; state: ExtractionProgress }
+  | { kind: "images" }
+  | { kind: "ocr"; page: number }
   | { kind: "result"; result: ExtractedPdf & { chunks: PageChunk[] } }
   | { kind: "error"; code: PdfCode; page?: number };
+type OcrReply = OcrResult | { code: "NEEDS_OCR" | "OCR_PAGE_LIMIT" };
+type ImageReply = { page?: number } | { code: "UNSUPPORTED_LAYOUT" };
 
 if (!isMainThread && parentPort) {
   const port = parentPort;
-  const { bytes, maxPages, maxChunks }: { bytes: Uint8Array; maxPages: number; maxChunks: number } = workerData;
+  const { bytes, maxPages, maxChunks, maxOcrPages }: {
+    bytes: Uint8Array; maxPages: number; maxChunks: number; maxOcrPages: number;
+  } = workerData;
   const send = (message: WorkerMessage) => port.postMessage(message);
+  const checkImages = () => new Promise<void>((resolve, reject) => {
+    port.once("message", (result: ImageReply) => {
+      if ("code" in result) reject(new PdfError(result.code));
+      else if (result.page !== undefined) reject(new PdfError("IMAGE_LIMIT_EXCEEDED", result.page));
+      else resolve();
+    });
+    send({ kind: "images" });
+  });
+  const readScan = (page: number) => new Promise<OcrText>((resolve, reject) => {
+    port.once("message", (result: OcrReply) => {
+      if ("code" in result) reject(new PdfError(result.code, page));
+      else resolve(result);
+    });
+    send({ kind: "ocr", page });
+  });
   void (async () => {
     try {
-      const result = await extractPdf(bytes, maxPages, (state) => send({ kind: "progress", state }));
+      const result = await extractPdf(bytes, maxPages, (state) => send({ kind: "progress", state }),
+        { readScan, checkImages: maxOcrPages ? checkImages : undefined });
       send({ kind: "progress", state: { done: result.pages.length, total: result.pages.length, chunking: true } });
       const { buildChunks } = await import("./chunks.js");
       send({ kind: "result", result: { ...result, chunks: buildChunks(result.pages, maxChunks) } });
@@ -374,16 +419,22 @@ if (!isMainThread && parentPort) {
 }
 
 export async function extractPdfInWorker(bytes: Uint8Array, maxPages: number, maxChunks: number,
-  progress: (state: ExtractionProgress) => void, signal?: AbortSignal): Promise<ExtractedPdf & { chunks: PageChunk[] }> {
+  progress: (state: ExtractionProgress) => void,
+  { signal, maxOcrPages = 0 }: { signal?: AbortSignal; maxOcrPages?: number } = {}): Promise<ExtractedPdf & { chunks: PageChunk[] }> {
   signal?.throwIfAborted();
   const sourceModule = import.meta.url.endsWith(".ts");
   const worker = new Worker(new URL(import.meta.url), {
-    workerData: { bytes, maxPages, maxChunks },
+    workerData: { bytes, maxPages, maxChunks, maxOcrPages },
     execArgv: sourceModule ? ["--import", "tsx"] : [],
     // A development-only loader needs extra heap. The production worker loads compiled JavaScript.
     resourceLimits: { maxOldGenerationSizeMb: sourceModule ? 256 : 128, stackSizeMb: 4 },
   });
   const lifetime = signal ? AbortSignal.any([signal, AbortSignal.timeout(90_000)]) : AbortSignal.timeout(90_000);
+  const stopOcr = new AbortController();
+  const nativeLifetime = AbortSignal.any([lifetime, stopOcr.signal]);
+  let scanCount = 0;
+  let ocrLifetime: AbortSignal | undefined;
+  let ocrWork: Promise<void> | undefined;
   const onAbort = () => { void worker.terminate(); };
   lifetime.addEventListener("abort", onAbort, { once: true });
   if (lifetime.aborted) onAbort();
@@ -391,6 +442,23 @@ export async function extractPdfInWorker(bytes: Uint8Array, maxPages: number, ma
     return await new Promise<ExtractedPdf & { chunks: PageChunk[] }>((resolve, reject) => {
       worker.on("message", (message: WorkerMessage) => {
         if (message.kind === "progress") progress(message.state);
+        if (message.kind === "images" && !nativeLifetime.aborted) {
+          ocrWork = oversizedImagePage(bytes, nativeLifetime)
+            .then((page): ImageReply => ({ page }), (): ImageReply => ({ code: "UNSUPPORTED_LAYOUT" }))
+            .then((reply) => { if (!nativeLifetime.aborted) worker.postMessage(reply); });
+        }
+        if (message.kind === "ocr") {
+          if (lifetime.aborted) return;
+          scanCount += 1;
+          if (scanCount > maxOcrPages) {
+            worker.postMessage({ code: maxOcrPages ? "OCR_PAGE_LIMIT" : "NEEDS_OCR" } satisfies OcrReply);
+            return;
+          }
+          ocrLifetime ??= AbortSignal.any([nativeLifetime, AbortSignal.timeout(maxOcrMs)]);
+          ocrWork = recognizePage(bytes, message.page, ocrLifetime).then((reply) => {
+            if (!lifetime.aborted && !stopOcr.signal.aborted) worker.postMessage(reply);
+          });
+        }
         if (message.kind === "result") resolve(message.result);
         if (message.kind === "error") reject(new PdfError(message.code, message.page));
       });
@@ -399,6 +467,8 @@ export async function extractPdfInWorker(bytes: Uint8Array, maxPages: number, ma
     });
   } finally {
     lifetime.removeEventListener("abort", onAbort);
+    stopOcr.abort();
     await worker.terminate();
+    await ocrWork;
   }
 }

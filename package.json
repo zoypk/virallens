@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test:unit": "tsx --test tests/rag.test.ts",
+    "test:ocr": "tsx --test tests/ocr.test.ts",
     "test:integration": "tsx --test tests/integration.test.ts",
     "test:e2e": "playwright test",
     "test:live": "node --env-file-if-exists=.env --import tsx scripts/live-ai.ts",

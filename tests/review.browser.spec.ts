@@ -18,11 +18,13 @@ test('reviewers download the public samples and index a private copy from the em
   await page.getByRole('link', { name: 'Try the sample' }).click();
   await expect(page).toHaveURL(/\/review\/$/);
   await expect(page.getByRole('heading', { name: 'Follow the answer back to the PDF.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Try a scanned PDF' })).toBeVisible();
+  await expect(page.getByText('INR 444', { exact: true })).toBeVisible();
   expect((await page.request.get('/review/__next.review.__PAGE__.txt')).status()).toBe(200);
 
   const manifestSchema = z.object({ fixtures: z.array(z.object({ file: z.string(), sha256: z.string() })) });
   const manifest = manifestSchema.parse(JSON.parse(await readFile('fixtures/manifest.json', 'utf8')));
-  for (const filename of ['policy-v1.pdf', 'policy-v2.pdf']) {
+  for (const filename of ['policy-v1.pdf', 'policy-v2.pdf', 'scanned-only.pdf']) {
     const pending = page.waitForEvent('download');
     await page.getByRole('link', { name: `Download ${filename}` }).click();
     const download = await pending;

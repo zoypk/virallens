@@ -213,7 +213,8 @@ export function libraryRoutes(db: Pool, config: AppConfig) {
 
   router.get('/documents/:id/pages/:page', async (req, res) => {
     const { version } = readInput(versionQuery, req.query);
-    const { rows: [page] } = await db.query(`SELECT p.page, p.text, v.version, d.id AS "documentId"
+    const { rows: [page] } = await db.query(`SELECT p.page, p.text, v.version, d.id AS "documentId",
+      coalesce(p.layout->'ocr' = 'true'::jsonb, false) AS ocr
       FROM documents d ${currentVersion} JOIN document_pages p ON p.owner_id = v.owner_id AND p.version_id = v.id
       WHERE d.owner_id = $1 AND d.id = $2 AND d.status = 'ready' AND p.page = $3 AND ($4::int IS NULL OR v.version = $4)`,
     [res.locals.ownerId, validId(req.params.id), readInput(positiveInt, req.params.page), version ?? null]);

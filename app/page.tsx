@@ -53,7 +53,7 @@ export default function HomePage() {
       </main>
 
       <footer className="site-footer page-width">
-        <p><Fingerprint size={16} aria-hidden="true" /> Cloudflare Workers AI processes document text and questions. Image-only and mixed scans require OCR before upload.</p>
+        <p><Fingerprint size={16} aria-hidden="true" /> Cloudflare Workers AI processes document text and questions. Check scanned citations against the original page.</p>
         <Link href="/privacy" className="text-link">Privacy &amp; data use <ArrowRight aria-hidden="true" size={15} /></Link>
       </footer>
     </div>

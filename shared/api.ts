@@ -11,6 +11,7 @@ export const errorSchema = z.object({
 export const limitsSchema = z.object({
   maxUploadBytes: z.number().int().positive(),
   maxPdfPages: z.number().int().positive(),
+  maxOcrPages: z.number().int().nonnegative().default(0),
   maxDocumentsPerUser: z.number().int().positive(),
   maxBytesPerUser: z.number().int().positive(),
 });
@@ -54,6 +55,7 @@ const pageSchema = z.object({
   documentId: idSchema,
   version: z.number().int().positive(),
   page: z.number().int().positive(),
+  ocr: z.boolean().default(false),
   text: z.string(),
 });
 export const pageResponseSchema = z.object({ page: pageSchema });

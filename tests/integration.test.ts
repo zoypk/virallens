@@ -89,8 +89,9 @@ async function signup() {
   return { client, credentials };
 }
 
-function processJob(workerAi = ai) {
-  return runIngestionJob({ db: app.db, ai: workerAi, maxPages: app.config.limits.maxPdfPages, maxChunks: app.config.maxChunks });
+function processJob(workerAi = ai, maxOcrPages = 0) {
+  return runIngestionJob({ db: app.db, ai: workerAi, maxPages: app.config.limits.maxPdfPages,
+    maxChunks: app.config.maxChunks, maxOcrPages });
 }
 
 function barrier() {
@@ -233,6 +234,50 @@ test('PDF parser reports unavailable text, encryption and malformed input withou
     await json(await client.request(url, { method: 'DELETE' }), deletionSchema);
   }
   assert.equal((await client.request('/health/ready')).status, 200);
+});
+
+test('real OCR provenance survives citation replay and remains owner- and version-scoped', {
+  timeout: 45_000, skip: process.env.TEST_OCR !== '1',
+}, async () => {
+  const { client, credentials } = ownerAccount;
+  const other = otherAccount.client;
+  const expected = 'The visitor meal allowance is INR 444.';
+  const upload = await json(await client.sendPdf(await readFile('fixtures/pdfs/mixed-text-image.pdf'),
+    'mixed-text-image.pdf'), acceptedSchema, 202);
+  assert.equal(await processJob(ai, 1), true);
+  const url = `/api/documents/${upload.document.id}`;
+  for (const physicalPage of [1, 2]) {
+    const { page } = await json(await client.request(`${url}/pages/${physicalPage}`), pageResponseSchema);
+    assert.equal(page.ocr, physicalPage === 2);
+    assert.equal(page.text.includes(expected), physicalPage === 2);
+    await errorCode(await other.request(`${url}/pages/${physicalPage}`), 404, 'NOT_FOUND');
+  }
+  generate = async ({ evidence }) => {
+    const source = evidence.find(({ text }) => text.includes(expected));
+    assert.ok(source, 'OCR evidence was retrieved from the current document');
+    return { status: 'answered', reason: null,
+      claims: [{ text: expected, evidence: [{ sourceId: source.sourceId, quote: expected }] }] };
+  };
+  const chat = await conversation(client, [upload.document.id]);
+  const question = 'What is the visitor meal allowance?';
+  const requestId = randomUUID();
+  const answer = await json(await ask(client, chat, question, requestId), answerSchema);
+  assert.equal(answer.status, 'answered');
+  assert.equal(answer.citations.length, 1);
+  const [source] = answer.citations;
+  assert.equal(source.ocr, true);
+  assert.equal(source.page, 2);
+  assert.equal(source.excerpt, expected);
+  assert.equal(source.version, 1);
+  assert.deepEqual(await json(await ask(client, chat, question, requestId), answerSchema), answer);
+  const sourceUrl = `/api/citations/${source.id}`;
+  assert.deepEqual((await json(await client.request(sourceUrl), citationResponseSchema)).citation, source);
+  await errorCode(await other.request(sourceUrl), 404, 'NOT_FOUND');
+  await json(await client.sendPdf(syntheticPdf().bytes, 'mixed-text-image.pdf', `${url}/replace`), acceptedSchema, 202);
+  await errorCode(await client.request(sourceUrl), 404, 'NOT_FOUND');
+  await errorCode(await client.request(`${url}/pages/2?version=1`), 404, 'NOT_FOUND');
+  await json(await client.request(url, { method: 'DELETE' }), deletionSchema);
+  await assertNoOwnedContent(credentials.email);
 });
 
 test('A08/A09/A11 replacement invalidates old URLs and discards an in-flight answer even if the update fails', { timeout: 45_000 }, async () => {

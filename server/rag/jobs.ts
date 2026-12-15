@@ -13,6 +13,7 @@ interface RunnerOptions {
   ai: AiProvider;
   maxPages: number;
   maxChunks: number;
+  maxOcrPages?: number;
   signal?: AbortSignal;
 }
 
@@ -68,7 +69,7 @@ async function checkpoint<T>(db: Pool, job: Job, work: (client: PoolClient) => P
   });
 }
 
-export async function runIngestionJob({ db, ai, maxPages, maxChunks, signal }: RunnerOptions): Promise<boolean> {
+export async function runIngestionJob({ db, ai, maxPages, maxChunks, maxOcrPages, signal }: RunnerOptions): Promise<boolean> {
   if (signal?.aborted) return false;
   const job = await claim(db);
   if (!job) return false;
@@ -103,7 +104,7 @@ export async function runIngestionJob({ db, ai, maxPages, maxChunks, signal }: R
       `, identity(job));
       if (!rows.length) throw new LostLease();
       const { pages, warnings, chunks } = await extractPdfInWorker(rows[0].bytes, maxPages, maxChunks,
-        (state) => { progress = state; }, lifetime);
+        (state) => { progress = state; }, { signal: lifetime, maxOcrPages });
       lifetime.throwIfAborted();
       await checkpoint(db, job, async (client) => {
         await client.query(`
@@ -204,11 +205,15 @@ export async function runIngestionJob({ db, ai, maxPages, maxChunks, signal }: R
         `, [job.id, job.owner_id, willRetry ? "retry_wait" : "failed", stopping ? null : failure.code,
           retryable, retryDelay, stopping ? 1 : 0]);
         if (!willRetry) {
-          if (failure instanceof PdfError && failure.code === "NEEDS_OCR" && failure.page !== undefined) {
+          if (failure instanceof PdfError && failure.page !== undefined &&
+              (failure.code === "NEEDS_OCR" || failure.code === "IMAGE_LIMIT_EXCEEDED" || failure.code.startsWith("OCR_"))) {
+            const location = failure.code === "NEEDS_OCR" ? `PDF page ${failure.page} needs OCR.`
+              : failure.code === "IMAGE_LIMIT_EXCEEDED" ? `Images on PDF page ${failure.page} exceed the scan size limit.`
+                : `OCR stopped at PDF page ${failure.page}.`;
             await client.query(`
               UPDATE document_versions SET warnings = jsonb_build_array($3::text)
               WHERE id = $1 AND owner_id = $2
-            `, [job.version_id, job.owner_id, `PDF page ${failure.page} needs OCR.`]);
+            `, [job.version_id, job.owner_id, location]);
           }
           await client.query(`
             UPDATE documents SET status = 'failed', updated_at = now() WHERE id = $1 AND owner_id = $2

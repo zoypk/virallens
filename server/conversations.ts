@@ -21,12 +21,14 @@ type MessageRow = { id: string; created_at: Date } & (
   { role: 'user'; text: string; answer: null } | { role: 'assistant'; text: null; answer: StoredAnswer }
 );
 const citationSelection = `SELECT s.id, d.id AS "documentId", d.display_name AS "displayName",
-  v.version, c.page, substring(c.text from s.quote_start for s.quote_length) AS excerpt
+  v.version, c.page, coalesce(p.layout->'ocr' = 'true'::jsonb, false) AS ocr,
+  substring(c.text from s.quote_start for s.quote_length) AS excerpt
   FROM message_sources s JOIN messages m ON m.id = s.message_id AND m.owner_id = s.owner_id AND m.role = 'assistant'
   JOIN conversations t ON t.id = m.conversation_id AND t.owner_id = m.owner_id
   JOIN chunks c ON c.id = s.chunk_id AND c.owner_id = s.owner_id AND c.version_id = s.version_id
   JOIN documents d ON d.id = c.document_id AND d.owner_id = c.owner_id AND d.active_version_id = c.version_id AND d.status = 'ready'
   JOIN document_versions v ON v.id = c.version_id AND v.document_id = d.id AND v.owner_id = d.owner_id AND v.version = d.current_version
+  JOIN document_pages p ON p.version_id = v.id AND p.owner_id = v.owner_id AND p.page = c.page
   WHERE s.owner_id = $1 AND (t.scope IS NULL OR d.id = ANY(t.scope)) AND c.embedding IS NOT NULL`;
 
 function conversation(row: ConversationRow): Conversation {
@@ -87,11 +89,12 @@ async function persistAnswer(client: PoolClient, ownerId: string, conv: Conversa
   if (candidate.status === 'abstained' && candidate.claims.length > 0) assertEvidence();
   const ids = Array.from(new Set(sources.map((source) => source.chunkId)));
   const { rows } = await client.query<{
-    id: string; versionId: string; documentId: string; page: number; text: string; version: number; displayName: string;
+    id: string; versionId: string; documentId: string; page: number; text: string; version: number; displayName: string; ocr: boolean;
   }>(`SELECT c.id, c.version_id AS "versionId", c.document_id AS "documentId", c.page, c.text, v.version,
-      d.display_name AS "displayName"
+      d.display_name AS "displayName", coalesce(p.layout->'ocr' = 'true'::jsonb, false) AS ocr
     FROM chunks c JOIN documents d ON d.owner_id = c.owner_id AND d.id = c.document_id AND d.active_version_id = c.version_id
     JOIN document_versions v ON v.owner_id = d.owner_id AND v.document_id = d.id AND v.id = c.version_id AND v.version = d.current_version
+    JOIN document_pages p ON p.version_id = v.id AND p.owner_id = v.owner_id AND p.page = c.page
     WHERE c.owner_id = $1 AND c.id = ANY($2::uuid[]) AND ($3::uuid[] IS NULL OR c.document_id = ANY($3::uuid[]))
       AND c.embedding IS NOT NULL AND d.status = 'ready'`, [ownerId, ids, conv.scope]);
   if (rows.length !== ids.length) throw changed();
@@ -110,7 +113,7 @@ async function persistAnswer(client: PoolClient, ownerId: string, conv: Conversa
       if (offset === -1 || !source.quote.trim()) return assertEvidence();
       const citation: Citation = {
         id: randomUUID(), documentId: chunk.documentId, version: chunk.version, page: chunk.page,
-        displayName: chunk.displayName, excerpt: source.quote,
+        displayName: chunk.displayName, excerpt: source.quote, ocr: chunk.ocr,
       };
       bound.set(key, {
         citation, chunkId: chunk.id, versionId: chunk.versionId,

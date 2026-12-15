@@ -22,6 +22,7 @@ jobs:
           --health-retries 20
     env:
       TEST_DATABASE_URL: postgresql://virallens:ci_only@localhost:5432/virallens_test
+      TEST_OCR: "1"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +32,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm audit --audit-level=high
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng
+      - run: npm run test:ocr
       - run: npx playwright install --with-deps chromium
       - run: npm run verify
       - run: docker build -t virallens:ci .

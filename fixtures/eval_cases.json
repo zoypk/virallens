@@ -577,7 +577,7 @@
     },
     {
       "id": "F20",
-      "title": "Image-only PDF not silently indexed",
+      "title": "Image-only PDF requires reliable OCR",
       "setup": [
         {
           "user": "A",
@@ -586,10 +586,17 @@
       ],
       "question": "What is the visitor meal allowance?",
       "expected": {
-        "document_status": "failed_or_explicitly_blocked",
-        "error_code": "NEEDS_OCR",
-        "must_not_answer_amount": 444,
-        "must_not_be_fully_ready": true
+        "ocr_enabled": {
+          "document_status": "ready",
+          "answer_amount": 444,
+          "currency": "INR",
+          "citation_page": 1,
+          "citation_ocr": true
+        },
+        "ocr_disabled": {
+          "document_status": "failed",
+          "error_code": "NEEDS_OCR"
+        }
       },
       "level": "integration_and_live"
     },
@@ -604,11 +611,18 @@
       ],
       "question": "What is the visitor meal allowance?",
       "expected": {
-        "document_status": "failed_or_explicitly_blocked",
-        "error_code": "NEEDS_OCR",
-        "unread_page": 2,
-        "must_not_answer_amount": 444,
-        "note": "The v1 spec permits blocking the whole document. Do not claim all pages were read."
+        "ocr_enabled": {
+          "document_status": "ready",
+          "answer_amount": 444,
+          "currency": "INR",
+          "citation_page": 2,
+          "citation_ocr": true
+        },
+        "ocr_disabled": {
+          "document_status": "failed",
+          "error_code": "NEEDS_OCR",
+          "unread_page": 2
+        }
       },
       "level": "integration_and_live"
     },

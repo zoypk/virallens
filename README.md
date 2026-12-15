@@ -8,7 +8,7 @@ ViralLens is a private workspace for asking questions about your PDFs. Answers c
 
 Start with the fictional v1 policy. Ask how much annual leave full-time employees get and open the page citation for **18 days**. Ask for the hotel reimbursement cap in India to check that the answer keeps the **INR 3,000 per night** amount and its units together. Then replace the file with v2 and ask again. The two values become **24 days** and **INR 4,500 per night**, with citations to v2.
 
-Try a question the file cannot answer, then delete the file and check the library and chat history. The guide supplies both PDFs and exact questions. You can also upload an unfamiliar PDF to test the same behavior on your own terms.
+Try a question the file cannot answer, then delete the file and check the library and chat history. The guide supplies both PDFs and exact questions. It also provides an image-only scan so you can compare an OCR transcription with the original page.
 
 ## Run locally
 
@@ -18,7 +18,7 @@ Install Docker with Compose and get a [Cloudflare Workers AI API token](https://
 docker compose up --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000), create an account, and upload a PDF that has selectable text. The bundled [fictional policy](fixtures/pdfs/policy-v1.pdf) is convenient for trying a question such as “What is the hotel reimbursement cap in India?” Try your own PDF as well. Signup and the library can run without an AI token. Inference-dependent actions require real provider credentials.
+Open [http://localhost:3000](http://localhost:3000), create an account, and upload a PDF. The bundled [fictional policy](fixtures/pdfs/policy-v1.pdf) is convenient for trying a question such as “What is the hotel reimbursement cap in India?” Signup and the library can run without an AI token. Indexing and chat require real provider credentials. The Compose image includes the OCR tools.
 
 ## What happens to an upload
 
@@ -26,7 +26,7 @@ Open [http://localhost:3000](http://localhost:3000), create an account, and uplo
 flowchart LR
   Browser["Next.js workspace"] --> Express["Express and Better Auth"]
   Express --> DB[("Postgres and pgvector")]
-  DB --> Worker["Leased PDF ingestion job"]
+  DB --> Worker["Leased PDF extraction and OCR job"]
   Worker --> DB
   Worker --> AI["Cloudflare Workers AI"]
   Express --> AI
@@ -34,19 +34,21 @@ flowchart LR
 
 Express serves the static Next.js export and API on the same origin. A session identifies the owner. Postgres stores source bytes, page text, chunks, embeddings, and chats. A leased job extracts the PDF and publishes a version only after its index is complete. Text chunks stay on one physical page, and recognized table rows repeat the column labels alongside values. The source viewer highlights the cited words when it can place a unique exact match. It also shows the extracted excerpt for layouts that cannot be mapped precisely.
 
+When the text layer is missing on a page that appears scanned, the ingestion job renders it with Poppler and transcribes it with Tesseract English. The tools run as separate processes on the app server, one page at a time, with bounded raster size, runtime, output, and Linux child memory. The page image passes through a pipe. The original PDF stays available at its physical page, and scan citations label the transcript so readers can compare it with the image. [Poppler license](https://gitlab.freedesktop.org/poppler/poppler/-/blob/master/COPYING) · [Tesseract license](https://github.com/tesseract-ocr/tesseract/blob/main/LICENSE)
+
 The server ranks only eligible chunks from documents owned by the signed-in user. It combines exact vector search with Postgres full-text search. The model proposes short claims and quotes from those excerpts. The server checks citation IDs and literal quotes, asks a second bounded model call to verify claim support, and rechecks the library revision and sources immediately before committing the answer.
 
 ## Decisions and trade-offs
 
 - **Immediate version retirement.** An accepted replacement immediately removes the previous version from retrieval. A failed replacement leaves that document unavailable until it is reprocessed. The composer identifies when search is limited to ready PDFs, and other ready PDFs remain queryable. Replacing or deleting one document clears all retained chats for the account to remove stale facts.
 - **PDF bytes in Postgres.** At demo scale, one database gives source data, index rows, and chat a shared transaction boundary and keeps uploads out of the app container's ephemeral disk. Larger installations would need a separate storage and retention design.
-- **Bounded extraction.** The defaults are 20 MiB and 200 physical pages per PDF, ten documents and 50 MiB of PDFs per account. The parser recognizes straightforward tables and reads clearly separated prose columns in order. Complex layouts can produce incomplete or ambiguous evidence. When an image page blocks indexing, the library reports the first affected physical page when known. Run OCR locally, check selectable text and table values, then replace the file.
-- **Limited scope.** The app accepts PDFs and sends retrieved text to the model. Server-side OCR would require bounded rasterization and alignment checks before recognized text could support reliable citations. Shared libraries, email verification and account recovery are outside this version. Inference and hosting quotas constrain throughput. A slow or sleeping service may delay indexing.
+- **Bounded extraction.** Defaults are 20 MiB and 200 physical pages per PDF, ten documents and 50 MiB of PDFs per account. The text parser recognizes straightforward tables and clearly separated prose columns. Docker allows up to ten OCR pages per PDF, including documents with separate text and scan pages. A page with substantial selectable text indexes that text and warns about skipped images. The Docker loader checks embedded rasters before rendering, with limits of 12 megapixels per image and 20 megapixels of images per page. Very high-resolution scans may need downsampling. Difficult scan layouts, faint images, tables, and handwriting can fail or produce transcription errors. If indexing fails, check the indicated page, convert externally to selectable text, and replace the file. Review numbers on the original page even when the OCR confidence check passes.
+- **Limited scope.** The app accepts PDFs. English is the intended language for OCR and retrieval. Shared libraries, email verification and account recovery are outside this version. Inference and hosting quotas constrain throughput. A slow or sleeping service may delay indexing.
 - **Grounding remains fallible.** Real quotations and a separate support judgment reduce unsupported claims. A missed passage or mixed-up table values can still change the result. Check the original PDF before relying on an answer for a consequential decision.
 
 ## Privacy and deletion
 
-Only the signed-in owner can access a document through the app. Source text is processed in plaintext on the server. Cloudflare receives chunks for embeddings and the question and retrieved excerpts for answer generation and verification. Use synthetic data when evaluating the service. On deletion, the app removes the PDF and its derived data from active application storage and clears retained chat. Copies already downloaded and infrastructure backups or provider retention follow their own lifecycles. [Cloudflare terms](https://www.cloudflare.com/terms/) · [Render privacy policy](https://render.com/privacy)
+Only the signed-in owner can access a document through the app. Source text and scan images are processed on the app server. Cloudflare receives text chunks, including OCR transcriptions, for embeddings and the question and retrieved excerpts for answer generation and verification. Use synthetic data when evaluating the service. On deletion, the app removes the PDF and its derived data from active application storage and clears retained chat. Copies already downloaded and infrastructure backups or provider retention follow their own lifecycles. [Cloudflare terms](https://www.cloudflare.com/terms/) · [Render privacy policy](https://render.com/privacy)
 
 ## Development and verification
 

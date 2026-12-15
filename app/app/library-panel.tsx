@@ -19,6 +19,11 @@ const jobMessages: Record<string, string> = {
   PDF_TOO_MANY_PAGES: 'This PDF exceeds the page limit.',
   PAGE_LIMIT_EXCEEDED: 'This PDF exceeds the page limit.',
   UNSUPPORTED_LAYOUT: 'This PDF could not be read reliably.',
+  IMAGE_LIMIT_EXCEEDED: 'Export the PDF with smaller images, then use Replace.',
+  OCR_FAILED: 'Scan processing failed or took too long. Try a shorter, sharper scan or add a text layer locally.',
+  OCR_PAGE_LIMIT: 'This PDF has too many scan pages. Split it into smaller PDFs or add a text layer locally.',
+  OCR_UNAVAILABLE: 'Built-in scan processing is unavailable. Add a text layer locally, then use Replace.',
+  OCR_UNRELIABLE: 'ViralLens could not read this scan reliably. Try a clearer copy or add and verify a text layer locally.',
   AI_UNAVAILABLE: 'The AI service could not finish indexing this document.',
   AI_QUOTA_EXCEEDED: 'The AI service reached its quota. Try again later.',
 };
@@ -98,8 +103,10 @@ export function LibraryPanel({ library, documents, chats, selectedId, nextCursor
             <p>or drop a PDF here</p>
           </div>
           <p id="upload-limits" className="upload-limits">
-            {library ? `${formatMiB(library.limits.maxUploadBytes)} and ${library.limits.maxPdfPages} pages per PDF.` : 'Text-based PDFs only.'}{' '}
-            Add OCR to scanned pages first.
+            {library && `${formatMiB(library.limits.maxUploadBytes)} and ${library.limits.maxPdfPages} pages per PDF. `}
+            {library?.limits.maxOcrPages
+              ? `Built-in OCR reads up to ${library.limits.maxOcrPages} clear English scan pages per PDF.`
+              : 'Add a text layer to scanned pages before upload.'}
           </p>
           {uploadError && <p role="alert" className="notice danger">{uploadError}</p>}
           {library && !library.aiConfigured && <p className="notice warning">The operator needs to connect Cloudflare Workers AI before indexing or chat can run.</p>}
@@ -124,8 +131,10 @@ export function LibraryPanel({ library, documents, chats, selectedId, nextCursor
                   <div className="document-status" role="status">
                     <span className={`status-chip ${status}`}><span />{status[0].toUpperCase() + status.slice(1)}</span>
                     {ongoing && job && <p>{progressLabel[job.phase]}{jobProgress(job) && ` · ${jobProgress(job)}`}</p>}
-                    {status === 'failed' && <p className="field-error">{failureMessage}</p>}
-                    {!needsOcr && document.warnings.map((warning) => <p className="doc-warning" key={warning}>{warning}</p>)}
+                    {status === 'failed' && <p className="field-error">
+                      {!needsOcr && document.warnings[0] && `${document.warnings[0]} `}{failureMessage}
+                    </p>}
+                    {status !== 'failed' && document.warnings.map((warning) => <p className="doc-warning" key={warning}>{warning}</p>)}
                   </div>
                   <div className="doc-actions">
                     {status === 'failed' && job?.retryable && <button type="button" disabled={uploadDisabled} onClick={() => onRetry(document.id)}><RefreshCw size={13} aria-hidden="true" /> Retry</button>}

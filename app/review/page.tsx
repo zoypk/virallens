@@ -64,11 +64,21 @@ export default function ReviewPage() {
               <h3>Delete the policy</h3>
               <p>Select <strong>Delete</strong> on the document and confirm. The document and its conversations should disappear, and chat in the empty workspace should require a PDF again.</p>
             </li>
+            <li>
+              <h3>Try a scanned PDF</h3>
+              <p>Download this fictional scan and upload it with <strong>Choose PDF</strong>. Wait for <strong>Ready</strong>, then ask the question below. The note printed on the scan describes the older text-only workflow.</p>
+              <p>Open the citation and compare the <strong>OCR-transcribed excerpt</strong> with the original scanned page.</p>
+              <dl className={styles.checks}>
+                <div><dt>What is the visitor meal allowance?</dt>
+                  <dd><strong>INR 444</strong><small>scanned-only.pdf · version 1 · page 1</small></dd></div>
+              </dl>
+              <a className="button secondary" href="/samples/scanned-only.pdf" download><Download size={16} aria-hidden="true" /> Download scanned-only.pdf</a>
+            </li>
           </ol>
         </section>
       </main>
       <footer className="site-footer page-width">
-        <p>Use a text-based PDF of your own to try an unfamiliar document.</p>
+        <p>Upload a PDF of your own to try an unfamiliar document.</p>
         <Link href="/privacy" className="text-link">Privacy &amp; data use <ArrowRight size={15} aria-hidden="true" /></Link>
       </footer>
     </div>
