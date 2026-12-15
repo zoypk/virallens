@@ -6,7 +6,7 @@ RUN npm ci --no-audit --no-fund
 FROM dependencies AS build
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build && npm prune --omit=dev --no-audit --no-fund
+RUN npm run build
 
 FROM node:24.16.0-bookworm-slim
 WORKDIR /app
