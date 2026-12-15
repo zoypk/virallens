@@ -103,7 +103,7 @@ export async function groundAnswer({ ai, question, previousQuestions, candidates
   }
   if (status === "conflict" && (claims.length < 2 ||
       new Set(grounded.flatMap(({ sources }) => sources.map(({ chunkId, quote }) => `${chunkId}:${quote}`))).size < 2)) return abstain();
-  const verified = verificationSchema.safeParse(await ai.verify({ question, previousQuestions, status, claims: review }));
+  const verified = verificationSchema.safeParse(await ai.verify({ question, status, claims: review }));
   if (!verified.success || verified.data.verdicts.length !== claims.length) throw new AiError("AI_UNAVAILABLE");
   if (verified.data.conflict !== (status === "conflict")) return abstain();
   if (status === "answered") {
@@ -151,7 +151,7 @@ export async function answerQuestion({ db, ai, ownerId, documentIds, question, p
     ),
     terms AS (
       SELECT coalesce(string_agg(quote_literal(term), ' | '), '')::tsquery AS any_term
-      FROM unnest(tsvector_to_array(to_tsvector('english', $6))) term
+      FROM unnest(tsvector_to_array(to_tsvector('english', $5))) term
     ),
     semantic AS (
       SELECT id, row_number() OVER (ORDER BY embedding <=> $4::vector, id) AS position
@@ -169,7 +169,7 @@ export async function answerQuestion({ db, ai, ownerId, documentIds, question, p
     )
     SELECT e.id AS "chunkId", e.version_id AS "versionId", e.page, e.text
     FROM scores JOIN eligible e ON e.id = scores.id ORDER BY scores.rank DESC, e.id LIMIT 32
-  `, [...scope, JSON.stringify(vector), question, contextual]);
+  `, [...scope, JSON.stringify(vector), question]);
   const selected: RankedCandidate[] = [];
   const texts = new Set<string>();
   const pageCounts = new Map<string, number>();

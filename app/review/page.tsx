@@ -73,6 +73,7 @@ export default function ReviewPage() {
                   <dd><strong>26 US dollars per box</strong><small>depot-dispatch-scan.pdf · version 1 · page 1</small></dd></div>
               </dl>
               <a className="button secondary" href="/samples/depot-dispatch-scan.pdf" download><Download size={16} aria-hidden="true" /> Download depot-dispatch-scan.pdf</a>
+              <p className="mt-3"><a className="text-link" href="/review/ocr-demo.mp4">Watch the 41-second OCR demo <ArrowRight size={15} aria-hidden="true" /></a></p>
             </li>
           </ol>
         </section>

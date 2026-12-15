@@ -45,10 +45,13 @@ test('reviewers download the public samples and index a private copy from the em
   const poster = await page.request.get('/review-poster.webp');
   expect(poster.ok()).toBe(true);
   expect(poster.headers()['content-type']).toBe('image/webp');
-  const video = await page.request.get('/review/demo.mp4', { headers: { Range: 'bytes=0-63' } });
-  expect(video.status()).toBe(206);
-  expect(video.headers()['content-type']).toBe('video/mp4');
-  expect((await video.body()).subarray(4, 8).toString()).toBe('ftyp');
+  await expect(page.getByRole('link', { name: 'Watch the 41-second OCR demo' })).toHaveAttribute('href', '/review/ocr-demo.mp4');
+  for (const path of ['/review/demo.mp4', '/review/ocr-demo.mp4']) {
+    const video = await page.request.get(path, { headers: { Range: 'bytes=0-63' } });
+    expect(video.status()).toBe(206);
+    expect(video.headers()['content-type']).toBe('video/mp4');
+    expect((await video.body()).subarray(4, 8).toString()).toBe('ftyp');
+  }
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath('review-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });

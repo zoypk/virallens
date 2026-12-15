@@ -73,7 +73,7 @@ All five cases passed in this run. Both PDFs produced reading-order warnings, an
 
 Render deploy `dep-dcgpfi0ae00c73egv2d0` ran commit [`81dd02d`](https://github.com/zoypk/virallens/commit/81dd02d6e1206d04e57a912d9c896f4998dd3353) with `@cf/baai/bge-base-en-v1.5` embeddings and `@cf/meta/llama-3.3-70b-instruct-fp8-fast` for answer generation and support verification. The benchmark started at 19:42 UTC on December 15. Chat latency measures the client request from send to reply, excluding upload, indexing, pacing, and citation lookups.
 
-**16 of 23 passed.** Thirteen questions returned a supported answer, all three intended abstentions were correct, and seven answerable questions returned no claims or citations. All 23 chat requests returned HTTP 200. The English PDF cases passed 16 of 18. All five Spanish-to-English probes abstained, so this evaluation provides no evidence of dependable cross-language retrieval. The median chat time was 5,104 ms across 23 requests, with a range of 1,958–12,809 ms.
+**16 of 23 passed.** Thirteen questions returned a supported answer, all three intended abstentions were correct, and seven answerable questions returned no claims or citations. All 23 chat requests returned HTTP 200. The English PDF cases passed 16 of 18. All five Spanish-to-English probes abstained, so this evaluation provides no evidence of dependable cross-language answers. The median chat time was 5,104 ms across 23 requests, with a range of 1,958–12,809 ms.
 
 The [full JSON Lines record](external-eval-hosted-81dd02d.jsonl) contains each exact question, expected fact, returned claim, per-claim citation excerpt, version and physical page, HTTP outcome, and latency. Review of the complete returned claims found no materially unsupported extra assertions in this run. For E08 the answer cited the corroborating narrative on page 9, an accepted alternative to the table on page 22. The excerpts for E06 and E09 cite the relevant table rows. The pressure units are in the headers on those PDF pages.
 
@@ -108,3 +108,30 @@ All six uploads indexed, including the 129-page revision, and every served PDF m
 The source check found the passages for all seven false abstentions, including the exact AAL3 provision in the page 21 chunk for E13. That check establishes extraction. The hosted response alone cannot distinguish a retrieval miss, an answer-generation abstention, a rejected quotation, or a support-verification refusal. The corpus is a single run on text PDFs with preselected facts, including one Spanish document. Its pass rate cannot establish general accuracy or rank systems tested on different suites.
 
 An offline PostgreSQL full-text replay rebuilt the pinned chunks and used the production English `ts_rank_cd` and phrase bonus, breaking ties by physical page and chunk ordinal. The correct E15 chunk ranked 52 using the follow-up alone and 2 after adding the preceding password question. The original lexical retrieval kept 24 candidates. For E13 the exact page 21 chunk ranked third. The hosted path also uses embeddings, fuses the rankings, and checks grounding.
+
+## Targeted hosted follow-up experiment on December 16, 2026 IST
+
+Render deploy `dep-dcgpnu8n74is739r1ls0` used the same Workers AI models. The candidate included the latest preceding question in lexical retrieval for short follow-ups and passed recent questions to the support verifier to resolve references. The run began at 20:00 UTC on December 15 and used the same prompts, expected evidence, scoring, and document pins for eight English cases. [Commit `2386da1`](https://github.com/zoypk/virallens/commit/2386da11465ca9fed2b57b8939ab9b37d2bef609)
+
+```sh
+npm run test:external -- --cases E07 E12 E13 E15 E17
+```
+
+**6 of 8 passed, matching the same eight cases from the original run.** E15 recovered and E13 still abstained. E12 changed from a correct answer to a wrong-scope answer. All eight chat requests returned HTTP 200. The median chat time was 4,992 ms, with a range of 1,962–13,789 ms. The three publisher PDFs passed the authenticated byte checks. Old-version access, prior chat and citations, and final deletion checks passed. [Full JSON Lines record](external-eval-hosted-2386da1.jsonl)
+
+| Case | Original outcome | Candidate outcome | Cited version and physical page | Chat ms |
+| --- | --- | --- | --- | ---: |
+| E06 | Pass | Pass, 950 millibars at landfall | v1 p17 | 6,085 |
+| E07 | Pass | Pass, 100 knots at landfall in a follow-up | v1 p4 | 4,605 |
+| E11 | Pass | Pass, eight characters for a user-chosen password under Revision 3 | v1 p24 | 5,109 |
+| E12 | Pass | Miss, answered “at least 6 decimal digits” for a randomly generated secret | v1 p32 | 4,961 |
+| E13 | Miss | Miss, abstained on the AAL3 inactivity timeout of 15 minutes | — | 3,617 |
+| E14 | Pass | Pass, 15 characters for a single-factor password under Revision 4 | v2 p25 | 5,023 |
+| E15 | Miss | Pass, eight characters for a password used only in MFA | v2 p25 | 13,789 |
+| E17 | Pass | Pass, abstained on maximum printed length of a saved recovery code | — | 1,962 |
+
+E12’s exact claim was “The minimum length for a randomly generated secret is at least 6 decimal digits.” It quoted “Any memorized secret used by the authenticator for activation SHALL be a randomly-chosen numeric secret at least 6 decimal digits in length” from page 32. That rule applies to activating a specific authenticator. The question follows a turn about the user’s single-factor password and asks for the minimum when the verifier generates it randomly. The relevant provisions on pages 24–25 require at least six characters and permit a numeric secret.
+
+In the offline lexical replay for E12, adding the preceding question moved the activation distractor from rank 9 to rank 1. The correct chunks on pages 25 and 24 fell from ranks 6 and 14 to 44 and 25, outside the lexical cutoff of 24. This supports a retrieval explanation for the regression. The replay cannot isolate every cause in the hosted answer pipeline.
+
+The release rolls back the candidate RAG changes because the wrong-scope answer is more consequential than the recovered abstention. The original OCR release’s full-run results remain the evidence for the restored behavior. E15’s recovery counts only for this experiment.

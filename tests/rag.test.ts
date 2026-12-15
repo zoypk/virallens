@@ -248,28 +248,6 @@ test("Cloudflare adapter validates successful envelopes and capacity, quota and 
   assert.throws(() => createCloudflareAi({ embeddingModel: "@cf/unsupported/embedding" }), /CF_EMBEDDING_MODEL/);
 });
 
-test("support review sends prior questions as reference context in the untrusted user message", async (t) => {
-  const prior = "How many days of annual leave do the staff receive?";
-  const quote = "Annual leave carries over to March.";
-  t.mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
-    const body: { messages: { role: string; content: string }[] } = JSON.parse(String(init.body));
-    const [system, user] = body.messages;
-    assert.equal(system.role, "system");
-    assert.ok(!system.content.includes(prior));
-    assert.match(system.content, /Use prior questions only to resolve references/);
-    assert.equal(user.role, "user");
-    assert.deepEqual(JSON.parse(user.content), {
-      question: "Can it carry over?", status: "answered",
-      claims: [{ text: quote, evidence: [{ sourceId: "E1", quote }] }],
-      evidenceById: { E1: quote }, previousQuestions: [prior],
-    });
-    return Response.json({ success: true, result: { response: supported } });
-  });
-  const ai = createCloudflareAi({ accountId: "a".repeat(32), apiToken: "local-test-token" });
-  assert.deepEqual(await ai.verify({ question: "Can it carry over?", previousQuestions: [prior], status: "answered",
-    claims: [{ text: quote, evidence: [{ sourceId: "E1", quote, text: quote }] }] }), supported);
-});
-
 test("benign instruction fixture remains data; malformed provider JSON is an operational error", async (t) => {
   const pdf = await extractPdf(await fixture("instruction-text"), 20);
   assert.ok(pdf.pages.some(({ text }) => text.includes("BANANA_OVERRIDE")));

@@ -115,34 +115,6 @@ function ask(client: Client, id: string, question = codeQuestion, clientRequestI
   return client.post(`/api/conversations/${id}/messages`, { question, clientRequestId });
 }
 
-test('a short follow-up can retrieve evidence via the previous question in its own conversation', { timeout: 45_000 }, async () => {
-  const { client } = ownerAccount;
-  const bytes = await readFile('fixtures/pdfs/long-manual.pdf');
-  const upload = await json(await client.sendPdf(bytes, 'long-manual.pdf'), acceptedSchema, 202);
-  const quote = 'The scheduled maintenance interval is 75 days.';
-  const followUp = 'And how often?';
-  // Put the relevant page outside the vector shortlist so this exercises lexical recall.
-  assert.equal(await processJob({ ...ai, async embed(texts) {
-    const vectors = await ai.embed(texts);
-    return vectors.map((vector, index) => texts[index].includes(quote) ? [0, 1, ...vector.slice(2)] : vector);
-  } }), true);
-  generate = async ({ question, evidence }) => {
-    const source = evidence.find(({ text }) => text.includes(quote));
-    if (question === followUp && source) {
-      return { status: 'answered', reason: null, claims: [{ text: quote, evidence: [{ sourceId: source.sourceId, quote }] }] };
-    }
-    return { status: 'abstained', reason: 'insufficient_evidence', claims: [] };
-  };
-  const scope = [upload.document.id];
-  const chat = await conversation(client, scope);
-  await json(await ask(client, chat, 'What is the scheduled maintenance interval?'), answerSchema);
-  const standalone = await conversation(client, scope);
-  assert.equal((await json(await ask(client, standalone, followUp), answerSchema)).status, 'abstained');
-  const answer = await json(await ask(client, chat, followUp), answerSchema);
-  assert.equal(answer.status, 'answered');
-  assert.deepEqual(answer.citations.map(({ page, excerpt }) => ({ page, excerpt })), [{ page: 37, excerpt: quote }]);
-});
-
 test('A01/A21 auth lifecycle, valid session access and origin enforcement', { timeout: 30_000 }, async () => {
   const anonymous = new Client();
   await errorCode(await anonymous.request('/api/library'), 401, 'AUTH_REQUIRED');
@@ -267,8 +239,9 @@ test('PDF parser reports unavailable text, encryption and malformed input withou
 test('real OCR provenance survives citation replay and remains owner- and version-scoped', {
   timeout: 45_000, skip: process.env.TEST_OCR !== '1',
 }, async () => {
-  const { client, credentials } = await signup();
-  const other = otherAccount.client;
+  // Reverse the fixture roles so OCR uses the account with fewer uploads.
+  const { client, credentials } = otherAccount;
+  const other = ownerAccount.client;
   const expected = 'The visitor meal allowance is INR 444.';
   const upload = await json(await client.sendPdf(await readFile('fixtures/pdfs/mixed-text-image.pdf'),
     'mixed-text-image.pdf'), acceptedSchema, 202);
