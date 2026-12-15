@@ -16,4 +16,7 @@ uploads/
 .auth/
 *.dump
 *.sql.gz
+*.tsbuildinfo
+next-env.d.ts
+work/
 # Keep checked-in synthetic fixtures; never put real private uploads here.

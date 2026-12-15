@@ -1,0 +1,42 @@
+services:
+  db:
+    image: pgvector/pgvector:0.8.6-pg17-bookworm
+    environment:
+      POSTGRES_DB: virallens
+      POSTGRES_USER: virallens
+      POSTGRES_PASSWORD: local_only_password
+    volumes:
+      - local-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "virallens", "-d", "virallens"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      DATABASE_URL: postgresql://virallens:local_only_password@db:5432/virallens
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      CF_EMBEDDING_MODEL: ${CF_EMBEDDING_MODEL:-@cf/baai/bge-base-en-v1.5}
+      CF_CHAT_MODEL: ${CF_CHAT_MODEL:-@cf/meta/llama-3.3-70b-instruct-fp8-fast}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-20971520}
+      MAX_PDF_PAGES: ${MAX_PDF_PAGES:-200}
+      MAX_DOCUMENTS_PER_USER: ${MAX_DOCUMENTS_PER_USER:-10}
+      MAX_BYTES_PER_USER: ${MAX_BYTES_PER_USER:-52428800}
+      MAX_CHUNKS_PER_DOCUMENT: ${MAX_CHUNKS_PER_DOCUMENT:-1200}
+      MAX_DATABASE_BYTES: ${MAX_DATABASE_BYTES:-734003200}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+volumes:
+  local-db:

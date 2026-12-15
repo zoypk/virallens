@@ -1,0 +1,50 @@
+{
+  "name": "virallens",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.16 <27"
+  },
+  "scripts": {
+    "build": "next build && tsc -p tsconfig.server.json",
+    "start": "node --env-file-if-exists=.env dist/server/index.js",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "test:unit": "tsx --test tests/rag.test.ts",
+    "test:integration": "tsx --test tests/integration.test.ts",
+    "test:e2e": "playwright test",
+    "test:live": "node --env-file-if-exists=.env --import tsx scripts/live-ai.ts",
+    "verify": "npm run lint && npm run typecheck && npm run test:unit && npm run build && npm run test:integration && npm run test:e2e"
+  },
+  "dependencies": {
+    "@huggingface/tokenizers": "0.2.0",
+    "better-auth": "1.7.30",
+    "express": "5.3.0",
+    "express-rate-limit": "8.7.6",
+    "helmet": "9.0.0",
+    "lucide-react": "1.92.0",
+    "multer": "2.5.0",
+    "next": "16.5.1",
+    "pdfjs-dist": "6.5.438",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/express": "5.0.6",
+    "@types/multer": "2.3.0",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.5.1",
+    "tailwindcss": "4.3.5",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  }
+}
