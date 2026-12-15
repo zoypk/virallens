@@ -2,7 +2,13 @@
 
 ViralLens is a private workspace for asking questions about your PDFs. Answers come with page citations you can open alongside the original file. When the available text cannot support a claim, the app can abstain.
 
-[Watch the 83-second demo](docs/demo.mp4). It uses fictional documents and live Workers AI. The last scene explains why an accepted replacement immediately retires the previous version.
+[Open the hosted app](https://virallens-l9ss.onrender.com/) · [Reviewer walkthrough and sample PDFs](https://virallens-l9ss.onrender.com/review/) · [Download the 83-second demo](docs/demo.mp4)
+
+## Try the version change
+
+Start with the fictional v1 policy. Ask how much annual leave full-time employees get and open the page citation for **18 days**. Ask for the hotel reimbursement cap in India to check that the answer keeps the **INR 3,000 per night** amount and its units together. Then replace the file with v2 and ask again. The two values become **24 days** and **INR 4,500 per night**, with citations to v2.
+
+Try a question the file cannot answer, then delete the file and check the library and chat history. The guide supplies both PDFs and exact questions. You can also upload an unfamiliar PDF to test the same behavior on your own terms.
 
 ## Run locally
 
@@ -26,7 +32,7 @@ flowchart LR
   Express --> AI
 ```
 
-Express serves the static Next.js export and API on the same origin. A session identifies the owner. Postgres stores source bytes, page text, chunks, embeddings, and chats. A leased job extracts the PDF and publishes a version only after its index is complete. Text chunks stay on one physical page, and recognized table rows repeat the column labels alongside values.
+Express serves the static Next.js export and API on the same origin. A session identifies the owner. Postgres stores source bytes, page text, chunks, embeddings, and chats. A leased job extracts the PDF and publishes a version only after its index is complete. Text chunks stay on one physical page, and recognized table rows repeat the column labels alongside values. The source viewer highlights the cited words when it can place a unique exact match. It also shows the extracted excerpt for layouts that cannot be mapped precisely.
 
 The server ranks only eligible chunks from documents owned by the signed-in user. It combines exact vector search with Postgres full-text search. The model proposes short claims and quotes from those excerpts. The server checks citation IDs and literal quotes, asks a second bounded model call to verify claim support, and rechecks the library revision and sources immediately before committing the answer.
 
@@ -46,7 +52,9 @@ Only the signed-in owner can access a document through the app. Source text is p
 
 Use Node 24 and run `npm ci`. Run `npm run lint`, `npm run typecheck`, `npm run test:unit`, and `npm run build`. Point `TEST_DATABASE_URL` at a disposable Postgres database with pgvector, then run `npx playwright install chromium` and `npm run verify`. The integration and browser suites inject an explicit test provider. For real inference, set `RUN_LIVE_AI=1` and run `npm run test:live` against the running Compose application. `LIVE_APP_ORIGIN` can override the local origin.
 
-The [Render Blueprint](render.yaml) describes a Free Docker service and Free Postgres in the same region. Set the Cloudflare values in Render and use the generated authentication secret and internal database connection. Use the service’s HTTPS origin. Confirm account eligibility and the database expiry in Render before sharing a hosted demo. The local Compose command remains available after a hosted database expires.
+The external evaluation fetches two pinned public PDFs from GovInfo and USGS. Use `npm run test:external -- --check-sources` to verify the downloads and check the four expected facts against the parser’s output. The separate five-question model run checks answers, citations, and abstention through the real app. [Reproduce the external evaluation](docs/EXTERNAL_EVAL.md)
+
+The [Render Blueprint](render.yaml) describes a Free Docker service and Free Postgres in the same region. The current hosted database expires January 14, 2027. The local Compose command remains available after that date. For a new deployment, set the Cloudflare values in Render and use the generated authentication secret, internal database connection, and service HTTPS origin.
 
 For a private HTTPS reverse proxy, set `APP_ORIGIN` to the origin people open. Keep the Compose listener on loopback. Set `TRUST_PROXY_HOPS=1` only when every request reaches Express through exactly one trusted proxy.
 

@@ -49,8 +49,8 @@ test.afterAll(async () => {
 });
 
 test('two private sessions upload, inspect citations, replace, delete and sign back in', async ({ page, browser }, info) => {
-  const source = syntheticPdf();
-  const updated = syntheticPdf(source.code);
+  const source = syntheticPdf(undefined, { codePrefix: 'Log entry: ' });
+  const updated = syntheticPdf(source.code, { repeatCode: true });
   const sourceName = 'unfamiliar-field-log.pdf';
   const replacementName = 'updated-field-log.pdf';
   expect((await page.request.get('/')).status()).toBe(200);
@@ -63,11 +63,29 @@ test('two private sessions upload, inspect citations, replace, delete and sign b
     await ask(page, codeQuestion);
     await expect(page.getByText(source.codeAnswer, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: `Source 1: ${sourceName}, page ${source.codePage}` }).click();
-    await expect(page.getByRole('img', { name: `PDF page ${source.codePage}` })).toBeVisible();
+    const originalPage = page.getByRole('img', { name: `PDF page ${source.codePage}` });
+    const highlight = page.locator('.pdf-highlight');
+    await expect(originalPage).toBeVisible();
+    await expect(page.getByText('Cited excerpt highlighted on the page.')).toBeVisible();
+    await expect(highlight).toBeVisible();
+    const canvas = await originalPage.boundingBox();
+    const quote = await highlight.boundingBox();
+    if (!canvas || !quote) throw new Error('The cited page and quote must have rendered bounds');
+    // The quote starts after the line's unquoted prefix and reaches the printed baseline.
+    expect((quote.x - canvas.x) / canvas.width).toBeGreaterThan(0.13);
+    const baseline = canvas.y + canvas.height * (792 - source.codeBaseline) / 792;
+    expect(quote.y).toBeLessThan(baseline);
+    expect(quote.y + quote.height).toBeGreaterThan(baseline - 1);
     const download = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download PDF' }).click();
     expect((await readFile(await (await download).path())).equals(source.bytes)).toBe(true);
     await page.screenshot({ path: info.outputPath('desktop-citation.png') });
+    await page.getByRole('button', { name: source.codePage === 1 ? 'Next page' : 'Previous page' }).click();
+    await expect(page.getByRole('img', { name: `PDF page ${3 - source.codePage}` })).toBeVisible();
+    await expect(highlight).toHaveCount(0);
+    await page.getByRole('button', { name: source.codePage === 1 ? 'Previous page' : 'Next page' }).click();
+    await expect(originalPage).toBeVisible();
+    await expect(highlight).toBeVisible();
     await page.getByRole('button', { name: 'Close source' }).click();
 
     secondSession = await browser.newContext({ baseURL: new URL(page.url()).origin });
@@ -89,6 +107,12 @@ test('two private sessions upload, inspect citations, replace, delete and sign b
     await expect(page.getByText('Ready', { exact: true })).toBeVisible();
     await ask(page, codeQuestion);
     await expect(page.getByText(updated.codeAnswer, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: `Source 1: ${replacementName}, page ${updated.codePage}` }).click();
+    await expect(page.getByRole('img', { name: `PDF page ${updated.codePage}` })).toBeVisible();
+    await expect(page.getByText('See the cited excerpt below. No exact location could be highlighted.')).toBeVisible();
+    await expect(page.locator('blockquote')).toHaveText(updated.codeAnswer);
+    await expect(highlight).toHaveCount(0);
+    await page.getByRole('button', { name: 'Close source' }).click();
     await page.getByRole('button', { name: `Delete ${replacementName}` }).click();
     await page.getByRole('button', { name: 'Delete document', exact: true }).click();
     await expect(page.getByText(updated.codeAnswer, { exact: true })).toHaveCount(0);

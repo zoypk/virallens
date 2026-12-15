@@ -272,12 +272,20 @@ function Workspace({ user, sessionRevision, onUnauthorized }: { user: User; sess
     return { method: 'POST', body };
   }
 
-  async function upload(file: File) {
+  async function upload(source: File | 'sample') {
     if (mutating.current) return;
     mutating.current = true;
     setBusy(true);
     setBanner(null);
     try {
+      let file: File;
+      if (source === 'sample') {
+        const response = await fetch('/samples/policy-v1.pdf');
+        if (!response.ok) throw new ApiError('Could not download the sample PDF. Try again or choose your own PDF.', 503, 'SAMPLE_UNAVAILABLE', true);
+        file = new File([await response.blob()], 'policy-v1.pdf', { type: 'application/pdf' });
+      } else {
+        file = source;
+      }
       const result = await request('/api/documents', acceptedSchema, uploadBody(file));
       await finishDocumentChange(result.document, result.libraryRevision);
     } catch (error) {
@@ -412,10 +420,11 @@ function Workspace({ user, sessionRevision, onUnauthorized }: { user: User; sess
     <div className="work-column">
       {(!mobile || !libraryOpen) && notification}
       <Chat documents={documents} conversation={conversation} messages={messages} pending={pending} loadingChat={loadingChat}
-        draft={draft} scope={scope} canAsk={canAsk} error={chatError}
+        draft={draft} scope={scope} canAsk={canAsk} uploadBusy={busy} error={chatError}
         onRetry={failed && canAsk ? () => void send(failed) : undefined} onDraft={setDraft} onScope={setScope}
         onSend={() => void send({ text: draft.trim(), requestId: crypto.randomUUID() })} onNewChat={newChat}
         onUpload={library?.aiConfigured ? () => { if (mobile) setLibraryOpen(true); else fileInput.current?.click(); } : undefined}
+        onSample={library?.aiConfigured ? () => void upload('sample') : undefined}
         onLibrary={() => setLibraryOpen(true)} onCitation={(id) => {
           sourceTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
           setSource(id);

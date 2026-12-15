@@ -4,7 +4,7 @@ import { embeddingDimensions, type AiProvider } from '../../server/rag/ai.js';
 export const codeQuestion = 'What is the calibration code in the field log?';
 export const budgetQuestion = 'What is the expense allowance in the field log?';
 
-export function syntheticPdf(exceptCode?: number) {
+export function syntheticPdf(exceptCode?: number, { codePrefix = '', repeatCode = false } = {}) {
   let code = randomInt(100_000, 999_999);
   while (code === exceptCode) code = randomInt(100_000, 999_999);
   const allowance = randomInt(1_000, 9_000);
@@ -15,6 +15,8 @@ export function syntheticPdf(exceptCode?: number) {
   const facts = [allowanceAnswer, codeAnswer];
   const firstPage = randomInt(2);
   const orderedFacts = firstPage === 0 ? facts : [...facts].reverse();
+  const codePage = orderedFacts.indexOf(codeAnswer) + 1;
+  const baselines = orderedFacts.map(() => randomInt(585, 695));
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>',
@@ -22,8 +24,10 @@ export function syntheticPdf(exceptCode?: number) {
   ];
   for (const [index, fact] of orderedFacts.entries()) {
     const contentId = 5 + index * 2;
-    const rowOffset = randomInt(585, 695);
-    const stream = `BT /F1 18 Tf 54 733 Td (${title}) Tj /F1 12 Tf 0 ${rowOffset - 733} Td (${fact}) Tj ET\n`;
+    const codeLine = fact === codeAnswer;
+    const line = codeLine ? codePrefix + fact : fact;
+    const repeat = codeLine && repeatCode ? ` 0 -24 Td (${fact}) Tj` : '';
+    const stream = `BT /F1 18 Tf 54 733 Td (${title}) Tj /F1 12 Tf 0 ${baselines[index] - 733} Td (${line}) Tj${repeat} ET\n`;
     objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>`);
     objects.push(`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}endstream`);
   }
@@ -34,7 +38,7 @@ export function syntheticPdf(exceptCode?: number) {
     file += `${index + 1} 0 obj\n${object}\nendobj\n`;
   }
   file += `xref\n0 ${offsets.length}\n${offsets.join('')}trailer\n<< /Root 1 0 R /Size ${offsets.length} >>\nstartxref\n${Buffer.byteLength(file)}\n%%EOF\n`;
-  return { bytes: Buffer.from(file), code, codeAnswer, allowanceAnswer, codePage: orderedFacts.indexOf(codeAnswer) + 1 };
+  return { bytes: Buffer.from(file), code, codeAnswer, allowanceAnswer, codePage, codeBaseline: baselines[codePage - 1] };
 }
 
 export const deterministicAi: AiProvider = {

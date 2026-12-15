@@ -8,7 +8,8 @@ work
 fixtures
 test-results
 playwright-report
-docs
+docs/*
+!docs/demo.mp4
 specs
 templates
 reference

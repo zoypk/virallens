@@ -1,62 +1,22 @@
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { setTimeout as sleep } from "node:timers/promises";
-import {
-  acceptedSchema, answerSchema, citationResponseSchema, conversationListSchema,
-  conversationResponseSchema, documentResponseSchema, errorSchema, publicConfigSchema,
-} from "../shared/api.js";
+import { conversationListSchema, publicConfigSchema } from "../shared/api.js";
 import { codeQuestion, syntheticPdf } from "../tests/support/synthetic.js";
+import { liveApp } from "./live-app.js";
 
 const origin = new URL(process.env.LIVE_APP_ORIGIN ?? "http://localhost:3000").origin;
-let cookie = "";
-
-async function request(path: string, method = "GET", body?: BodyInit, expected = 200) {
-  const headers = new Headers({ Origin: origin });
-  if (cookie) headers.set("Cookie", cookie);
-  if (typeof body === "string") headers.set("Content-Type", "application/json");
-  const response = await fetch(new URL(path, origin), { method, body, headers, signal: AbortSignal.timeout(100_000) });
-  if (response.status !== expected) {
-    const error = errorSchema.safeParse(await response.json().catch(() => null));
-    assert.fail(`${method} ${path.split("/").slice(0, 3).join("/")} returned ${response.status}${error.success ? ` (${error.data.error.code})` : ""}`);
-  }
-  return response;
-}
-
-async function json(path: string, method = "GET", body?: BodyInit, expected = 200): Promise<unknown> {
-  return (await request(path, method, body, expected)).json();
-}
+const app = liveApp(origin);
+const { request, json, waitForReady, conversation } = app;
 
 async function upload(filename: string, documentId?: string, contents?: Buffer<ArrayBuffer>) {
-  const data = new FormData();
   const bytes = contents ?? await readFile(new URL(`../fixtures/pdfs/${filename}`, import.meta.url));
-  data.append("file", new Blob([bytes], { type: "application/pdf" }), filename);
-  const path = documentId ? `/api/documents/${documentId}/replace` : "/api/documents";
-  return acceptedSchema.parse(await json(path, "POST", data, 202)).document.id;
-}
-
-async function waitForReady(id: string) {
-  for (let n = 0; n < 150; n++) {
-    const { document } = documentResponseSchema.parse(await json(`/api/documents/${id}`));
-    if (document.status === "ready") return document;
-    assert.notEqual(document.status, "failed", document.job?.errorCode ?? "Ingestion failed");
-    await sleep(1_000);
-  }
-  assert.fail("Ingestion did not become ready within 150 seconds");
-}
-
-async function conversation(...scope: string[]) {
-  return conversationResponseSchema.parse(await json("/api/conversations", "POST", JSON.stringify({ scope }), 201)).conversation.id;
+  return app.upload(filename, bytes, documentId);
 }
 
 async function ask(id: string, question: string, label: string) {
   const start = performance.now();
-  const answer = answerSchema.parse(await json(`/api/conversations/${id}/messages`, "POST",
-    JSON.stringify({ question, clientRequestId: randomUUID() })));
-  for (const source of answer.citations) {
-    const { citation } = citationResponseSchema.parse(await json(`/api/citations/${source.id}`));
-    assert.deepEqual(citation, source);
-  }
+  const answer = await app.ask(id, question);
+  await app.verifyCitations(answer);
   console.log(`${label}: ${answer.status} (${Math.round(performance.now() - start)} ms, ${answer.citations.length} citations)`);
   return answer;
 }
@@ -74,20 +34,10 @@ function assertFact(answer: Awaited<ReturnType<typeof ask>>, pattern: RegExp, pa
 assert.equal(process.env.RUN_LIVE_AI, "1", "Set RUN_LIVE_AI=1 to opt in to real provider calls");
 const config = publicConfigSchema.parse(await json("/api/limits"));
 assert.equal(config.aiConfigured, true, "The running application needs real Workers AI credentials");
-const email = `live-${randomUUID()}@example.com`;
-const signup = await request("/api/auth/sign-up/email", "POST", JSON.stringify({
-  name: "Live acceptance", email, password: randomBytes(24).toString("base64url"),
-}));
-cookie = signup.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
-assert.ok(cookie);
-if (origin.startsWith("https:")) {
-  assert.ok(signup.headers.getSetCookie().some((value) => /;\s*Secure(?:;|$)/i.test(value) && /;\s*HttpOnly(?:;|$)/i.test(value)),
-    "HTTPS signup should set a secure, HTTP-only session cookie");
-}
-
 let documentId: string | undefined;
 let secondDocumentId: string | undefined;
 try {
+  await app.signUp("live", "Live acceptance");
   documentId = await upload("policy-v1.pdf");
   await waitForReady(documentId);
   let thread = await conversation(documentId);
@@ -163,5 +113,5 @@ try {
 } finally {
   if (documentId) await request(`/api/documents/${documentId}`, "DELETE").catch(() => undefined);
   if (secondDocumentId) await request(`/api/documents/${secondDocumentId}`, "DELETE").catch(() => undefined);
-  await request("/api/auth/sign-out", "POST", "{}").catch(() => undefined);
+  await app.signOut().catch(() => undefined);
 }

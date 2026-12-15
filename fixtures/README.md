@@ -4,6 +4,8 @@ These are original, entirely fictional documents prepared for this handoff. They
 
 The application must not import these documents, expected answers, or scenario definitions as a production knowledge base. Only users' actual uploads enter their library. Tests can upload these PDFs through the same path as ordinary files.
 
+The reviewer guide offers byte-for-byte copies of `policy-v1.pdf` and `policy-v2.pdf` in `public/samples/`. If either fixture changes, update its public copy and verify both against `manifest.json`.
+
 ## Files
 
 | PDF | Pages | Purpose |

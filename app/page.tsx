@@ -21,23 +21,26 @@ export default function HomePage() {
             <p className="eyebrow flex items-center gap-2"><ScanLine size={17} aria-hidden="true" /> Private PDF chat</p>
             <h1 id="hero-title" className="display">The answer is in <em>your documents.</em></h1>
             <p className="hero-description">Ask a question across your PDFs and see the exact page behind each answer.</p>
-            <Link href="/signup" className="button primary hero-cta">Create an account <ArrowRight size={18} aria-hidden="true" /></Link>
+            <div className="hero-actions flex flex-wrap items-center gap-x-5 gap-y-2">
+              <Link href="/signup" className="button primary hero-cta">Create an account <ArrowRight size={18} aria-hidden="true" /></Link>
+              <Link href="/review" className="text-link min-h-11 text-sm">Try the sample <ArrowRight size={15} aria-hidden="true" /></Link>
+            </div>
             <LandingLimits />
           </div>
 
           <figure className="source-example" aria-label="Illustrative answer with a PDF citation">
-            <figcaption><span className="example-dot" /> Example from an employee handbook</figcaption>
+            <figcaption><span className="example-dot" /> Example from the fictional sample policy</figcaption>
             <div className="example-paper" aria-hidden="true">
-              <div className="example-file"><span className="example-file-icon"><FileText size={19} /></span><span>Employee handbook.pdf<small>Page 12 · Expenses</small></span></div>
-              <div className="example-document-copy"><span>04 / EXPENSES</span><strong>Travel &amp; reimbursement</strong><div /><div /><div /></div>
+              <div className="example-file"><span className="example-file-icon"><FileText size={19} /></span><span>policy-v1.pdf<small>Page 2 · Travel reimbursement</small></span></div>
+              <div className="example-document-copy"><span>02 / TRAVEL</span><strong>Travel reimbursement</strong><div /><div /><div /></div>
             </div>
             <div className="example-response">
-              <p className="example-question"><Search size={14} aria-hidden="true" /> When should I file travel expenses?</p>
+              <p className="example-question"><Search size={14} aria-hidden="true" /> What is the hotel reimbursement cap in India?</p>
               <div className="example-answer">
                 <span className="example-index" aria-hidden="true">1</span>
-                <p>Submit expenses within <strong>30 days</strong> of returning from your trip.</p>
+                <p>The hotel cap in India is <strong>INR 3,000 per night.</strong></p>
               </div>
-              <div className="example-reference"><FileText size={15} aria-hidden="true" /> Employee handbook <span>p. 12</span></div>
+              <div className="example-reference"><FileText size={15} aria-hidden="true" /> policy-v1.pdf <span>p. 2</span></div>
             </div>
           </figure>
         </section>

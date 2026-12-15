@@ -2,16 +2,46 @@
 
 import { ChevronLeft, ChevronRight, Download, FileText, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask, TextLayer } from 'pdfjs-dist';
+import type { TextContent } from 'pdfjs-dist/types/src/display/api';
 import { citationResponseSchema, pageResponseSchema, type Citation } from '../../shared/api';
 import { errorMessage, request } from '../api-client';
 
-function PdfPage({ fileUrl, page, onPageCount }: { fileUrl: string; page: number; onPageCount: (count: number) => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+function findQuote({ items }: TextContent, excerpt: string) {
+  const normalize = (value: string) => value.replace(/\s+/gu, ' ');
+  const quote = normalize(excerpt.trim());
+  if (!quote) return;
+
+  const runs = items.filter((item) => 'str' in item);
+  const pageText = normalize(runs.map(({ str, hasEOL }) => str + (hasEOL ? '\n' : '')).join(''));
+  const separated = normalize(runs.map(({ str }) => str).join(' '));
+  const start = pageText.indexOf(quote);
+  const separatedStart = separated.indexOf(quote);
+  if (start < 0 || pageText.indexOf(quote, start + 1) >= 0 ||
+      separatedStart < 0 || separated.indexOf(quote, separatedStart + 1) >= 0) return;
+
+  const word = '[\\p{L}\\p{N}\\p{M}]';
+  const escaped = quote.split(' ').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+  const prefix = /^\d/u.test(quote) ? `(?<!${word}|[+−-]\\s*[$€£]?\\s*|\\d[.,])` : `(?<!${word})`;
+  const suffix = /\d$/u.test(quote) ? `(?!${word}|[.,]\\d)` : `(?!${word})`;
+  const pattern = new RegExp(prefix + escaped + suffix, 'u');
+  if (pattern.exec(pageText)?.index !== start) return;
+
+  // shortcut: match within one horizontal text run, until stored evidence maps back to PDF text ranges.
+  for (const item of runs) {
+    const match = pattern.exec(item.str);
+    if (match && item.dir === 'ltr' && item.transform[0] > 0 && item.transform[3] > 0 &&
+        item.transform[1] === 0 && item.transform[2] === 0) {
+      return { item, start: match.index, end: match.index + match[0].length };
+    }
+  }
+}
+
+function PdfPage({ fileUrl, page, excerpt, onPageCount }: {
+  fileUrl: string; page: number; excerpt?: string; onPageCount: (count: number) => void;
+}) {
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [renderError, setRenderError] = useState(false);
-  const [renderedPage, setRenderedPage] = useState<number | null>(null);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -41,14 +71,30 @@ function PdfPage({ fileUrl, page, onPageCount }: { fileUrl: string; page: number
     };
   }, [fileUrl, onPageCount]);
 
+  if (document) return <PdfCanvas key={page} document={document} page={page} excerpt={excerpt} />;
+  return <div className="pdf-surface" aria-busy={!loadError}>
+    <p role="status">{loadError ? 'Could not show the PDF preview. Download the PDF to view the original page.' : `Loading page ${page}…`}</p>
+  </div>;
+}
+
+function PdfCanvas({ document, page, excerpt }: { document: PDFDocumentProxy; page: number; excerpt?: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const measure = useRef<HTMLDivElement>(null);
+  const [rendered, setRendered] = useState(false);
+  const [renderError, setRenderError] = useState(false);
+  type Highlight = { left: number; top: number; width: number; height: number };
+  const [highlight, setHighlight] = useState<Highlight | null>();
+
   useEffect(() => {
     const target = canvas.current;
-    if (!document || !target) return;
+    const container = measure.current;
+    if (!target || !container) return;
     let cancelled = false;
     let render: RenderTask | undefined;
+    let layer: TextLayer | undefined;
 
-    async function paint(document: PDFDocumentProxy, target: HTMLCanvasElement) {
-      const [pdfPage, { AnnotationMode }] = await Promise.all([document.getPage(page), import('pdfjs-dist')]);
+    async function paint(target: HTMLCanvasElement, container: HTMLDivElement) {
+      const [pdfPage, { AnnotationMode, TextLayer }] = await Promise.all([document.getPage(page), import('pdfjs-dist')]);
       if (cancelled) return;
       const size = pdfPage.getViewport({ scale: 1 });
       const viewport = pdfPage.getViewport({ scale: Math.min(2, 1000 / size.width, 1600 / size.height) });
@@ -56,25 +102,62 @@ function PdfPage({ fileUrl, page, onPageCount }: { fileUrl: string; page: number
       target.height = Math.ceil(viewport.height);
       render = pdfPage.render({ canvas: target, viewport, annotationMode: AnnotationMode.DISABLE });
       await render.promise;
-      if (!cancelled) {
-        setRenderedPage(page);
-        setRenderError(false);
+      if (cancelled) return;
+      setRendered(true);
+      if (!excerpt) return;
+
+      let position: Highlight | null = null;
+      try {
+        const content = await pdfPage.getTextContent();
+        if (cancelled) return;
+        const match = findQuote(content, excerpt);
+        if (!match) return;
+        container.style.setProperty('--pdf-text-scale', String(viewport.scale * viewport.userUnit));
+        layer = new TextLayer({ textContentSource: { ...content, items: [match.item] }, container, viewport });
+        await layer.render();
+        if (cancelled) return;
+
+        const text = layer.textDivs[0]?.firstChild;
+        if (!text) return;
+        const range = container.ownerDocument.createRange();
+        range.setStart(text, match.start);
+        range.setEnd(text, match.end);
+        const box = range.getBoundingClientRect();
+        const origin = container.getBoundingClientRect();
+        const left = box.left - origin.left;
+        const top = box.top - origin.top;
+        if (box.width > 0 && box.height > 0 && left >= 0 && top >= 0 &&
+            left + box.width <= target.width && top + box.height <= target.height) {
+          position = { left: left / target.width, top: top / target.height,
+            width: box.width / target.width, height: box.height / target.height };
+        }
+      } catch {
+        // Keep the rendered canvas and excerpt if measuring the text fails.
+      } finally {
+        container.replaceChildren();
+        if (!cancelled) setHighlight(position);
       }
     }
 
-    paint(document, target).catch(() => { if (!cancelled) setRenderError(true); });
+    paint(target, container).catch(() => { if (!cancelled) setRenderError(true); });
     return () => {
       cancelled = true;
       render?.cancel();
+      layer?.cancel();
     };
-  }, [document, page]);
+  }, [document, excerpt, page]);
 
-  const visible = renderedPage === page && !renderError;
   return (
-    <div className="pdf-surface" aria-busy={!visible && !loadError && !renderError}>
-      {loadError || renderError ? <p role="status">Could not show the PDF preview. Download the PDF to view the original page.</p>
-        : !visible && <p role="status">Loading page {page}…</p>}
-      <canvas ref={canvas} hidden={!visible} role="img" aria-label={`PDF page ${page}`} />
+    <div className="pdf-surface" aria-busy={!rendered && !renderError}>
+      {renderError ? <p role="status">Could not show the PDF preview. Download the PDF to view the original page.</p>
+        : !rendered && <p role="status">Loading page {page}…</p>}
+      <div className="pdf-page" hidden={!rendered}>
+        <canvas ref={canvas} role="img" aria-label={`PDF page ${page}`} />
+        {highlight && <span className="pdf-highlight" aria-hidden="true" style={{ left: `${100 * highlight.left}%`,
+          top: `${100 * highlight.top}%`, width: `${100 * highlight.width}%`, height: `${100 * highlight.height}%` }} />}
+      </div>
+      <div ref={measure} className="pdf-quote-measure" aria-hidden="true" />
+      {excerpt && highlight !== undefined && <p role="status">{highlight ? 'Cited excerpt highlighted on the page.' : 'See the cited excerpt below. No exact location could be highlighted.'}</p>}
     </div>
   );
 }
@@ -134,7 +217,7 @@ export function SourceViewer({ citationId, onClose }: { citationId: string; onCl
           <span aria-live="polite">Page {page}{pageCount > 0 && ` of ${pageCount}`}</span>
           <button className="icon-button" type="button" aria-label="Next page" disabled={page >= pageCount} onClick={() => move(1)}><ChevronRight size={19} aria-hidden="true" /></button>
         </div>
-        <PdfPage fileUrl={fileUrl} page={page} onPageCount={setPageCount} />
+        <PdfPage fileUrl={fileUrl} page={page} excerpt={page === citation.page ? citation.excerpt : undefined} onPageCount={setPageCount} />
         <div className="source-excerpt">
           <h3>{page === citation.page ? 'Cited excerpt' : 'Extracted page text'}</h3>
           {page === citation.page ? <blockquote>{citation.excerpt}</blockquote>

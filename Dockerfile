@@ -16,6 +16,7 @@ COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/out ./out
 COPY --from=build --chown=node:node /app/server/migrations ./server/migrations
 COPY --from=build --chown=node:node /app/assets ./assets
+COPY --from=build --chown=node:node /app/docs/demo.mp4 ./docs/demo.mp4
 COPY --from=build --chown=node:node /app/package.json ./package.json
 USER node
 EXPOSE 3000

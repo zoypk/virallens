@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowUp, ChevronDown, FileSearch, Files, LockKeyhole, MessageSquare, PanelLeft, Plus, Search, Upload } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Answer, Conversation, DocumentSummary, Message, Scope } from '../../shared/api';
 
@@ -33,8 +34,8 @@ function AnswerText({ answer, onCitation }: { answer: Answer; onCitation: (id: s
   );
 }
 
-export function Chat({ documents, conversation, messages, pending, loadingChat, draft, scope, canAsk, error, onRetry, onDraft, onScope,
-  onSend, onNewChat, onUpload, onLibrary, onCitation }: {
+export function Chat({ documents, conversation, messages, pending, loadingChat, draft, scope, canAsk, uploadBusy, error, onRetry, onDraft, onScope,
+  onSend, onNewChat, onUpload, onSample, onLibrary, onCitation }: {
   documents: DocumentSummary[];
   conversation: Conversation | null;
   messages: Message[];
@@ -43,6 +44,7 @@ export function Chat({ documents, conversation, messages, pending, loadingChat, 
   draft: string;
   scope: Scope;
   canAsk: boolean;
+  uploadBusy: boolean;
   error: ReactNode;
   onRetry?: () => void;
   onDraft: (draft: string) => void;
@@ -50,6 +52,7 @@ export function Chat({ documents, conversation, messages, pending, loadingChat, 
   onSend: () => void;
   onNewChat: () => void;
   onUpload?: () => void;
+  onSample?: () => void;
   onLibrary: () => void;
   onCitation: (id: string) => void;
 }) {
@@ -80,7 +83,11 @@ export function Chat({ documents, conversation, messages, pending, loadingChat, 
             <h1 className="display">{ready.length ? 'Ask your documents.' : 'Answers start with a PDF.'}</h1>
             <p>{ready.length ? 'Find a detail, compare documents, or check an answer against the original page.'
               : 'Add a PDF to your library, then ask a question and follow the answer back to its source.'}</p>
-            {ready.length === 0 && onUpload && <button className="button primary" type="button" onClick={onUpload}><Upload size={16} aria-hidden="true" /> Add a PDF</button>}
+            {ready.length === 0 && onUpload && <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <button className="button primary" type="button" disabled={uploadBusy} onClick={onUpload}><Upload size={16} aria-hidden="true" /> Add a PDF</button>
+              {documents.length === 0 && onSample && <button className="button secondary" type="button" disabled={uploadBusy} onClick={onSample}>Upload sample PDF</button>}
+            </div>}
+            {documents.length === 0 && <p><Link href="/review" className="text-link min-h-11">Review guide and downloads</Link></p>}
             {ready.length > 0 && !conversation && <div className="starter-questions" aria-label="Example questions">
               {['What are the key findings?', 'What dates or deadlines are mentioned?'].map((text) => (
                 <button key={text} className="button secondary" type="button" onClick={() => onDraft(text)}><MessageSquare size={15} aria-hidden="true" />{text}</button>

@@ -52,8 +52,8 @@ svg { flex-shrink: 0; }
 ::selection { background: #dce0ff; color: var(--ink); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 [tabindex='-1']:focus:not(:focus-visible) { outline: none; }
-.skip-link { position: fixed; z-index: 80; top: 10px; left: 12px; transform: translateY(-160%); background: var(--paper); padding: 8px 12px; border-radius: 6px; }
-.skip-link:focus { transform: none; }
+.skip-link { position: fixed; z-index: 80; top: 10px; left: 12px; background: var(--paper); padding: 8px 12px; border-radius: 6px; }
+.skip-link:not(:focus-visible) { clip-path: inset(50%); }
 .muted { color: var(--muted); }
 .site-shell { min-height: 100svh; display: flex; flex-direction: column; }
 .page-width { width: min(100% - clamp(2rem, 8vw, 8.5rem), 1216px); margin-inline: auto; }
@@ -87,7 +87,8 @@ svg { flex-shrink: 0; }
 .hero-copy h1 { font-size: clamp(3.5rem, 7.2vw, 6.6rem); margin-block: 18px 22px; }
 .hero-copy h1 em { display: block; }
 .hero-description { color: var(--muted); max-width: 31ch; font-size: clamp(1rem, 2vw, 1.21rem); line-height: 1.63; }
-.hero-cta { min-height: 50px; margin-top: 26px; padding-inline: 18px; }
+.hero-actions { margin-top: 26px; }
+.hero-cta { min-height: 50px; padding-inline: 18px; }
 .landing-limits { margin-top: 16px; color: var(--muted); font-size: 0.78rem; }
 .source-example {
   position: relative;
@@ -225,7 +226,6 @@ svg { flex-shrink: 0; }
 .welcome-icon { margin: 0 auto 17px; background: #f0f2ff; }
 .welcome h1 { font-size: clamp(2.55rem, 5.6vw, 4.65rem); }
 .welcome p { max-width: 43ch; margin: 13px auto 0; color: var(--muted); font-size: clamp(0.84rem, 1.7vw, 1rem); }
-.welcome > .button { margin-top: 21px; }
 .starter-questions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 19px; }
 .starter-questions .button { font-size: 0.74rem; font-weight: 610; }
 .transcript { display: flex; flex-direction: column; gap: 21px; padding: 25px 0 28px; min-width: 0; }
@@ -273,9 +273,38 @@ svg { flex-shrink: 0; }
 .source-title h3 { font-weight: 730; }
 .source-title p { color: var(--muted); font-size: 0.78rem; margin-top: 3px; }
 .page-controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 14px; padding: 3px 4px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px 8px 0 0; color: var(--muted); font-size: 0.79rem; font-weight: 650; }
-.pdf-surface { padding: 11px; min-height: 78px; display: grid; place-items: center; background: #eceef6; border: 1px solid var(--line); border-top: 0; }
+.pdf-surface { position: relative; overflow: hidden; padding: 11px; min-height: 78px; display: grid; place-items: center; background: #eceef6; border: 1px solid var(--line); border-top: 0; }
 .pdf-surface p { padding: 9px; color: var(--muted); font-size: 0.82rem; }
-.pdf-surface canvas:not([hidden]) { display: block; width: 100%; max-width: 540px; height: auto; background: #fff; box-shadow: 0 2px 6px #272b6a29; }
+.pdf-page { position: relative; width: 100%; max-width: 540px; background: #fff; box-shadow: 0 2px 6px #272b6a29; }
+.pdf-page canvas { display: block; width: 100%; height: auto; }
+.pdf-highlight { position: absolute; pointer-events: none; background: rgb(255 200 35 / 36%); outline: 1px solid #976000; }
+@media (forced-colors: active) {
+  .pdf-highlight { forced-color-adjust: none; outline-color: Highlight; }
+}
+/* PDF.js TextLayer CSS variables, used to measure one invisible text run at canvas scale. */
+.pdf-quote-measure {
+  --total-scale-factor: var(--pdf-text-scale);
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.pdf-quote-measure[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.pdf-quote-measure[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.pdf-quote-measure[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+.pdf-quote-measure span {
+  position: absolute;
+  white-space: pre;
+  transform-origin: 0 0;
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+}
 .source-excerpt { margin-top: 15px; font-size: 0.84rem; overflow-wrap: anywhere; }
 .source-excerpt h3 { margin-bottom: 6px; font-size: 0.81rem; font-weight: 725; }
 .source-excerpt blockquote, .page-text { border-left: 3px solid #a4acee; background: #fff; padding: 10px; white-space: pre-wrap; }
@@ -312,7 +341,7 @@ dialog:not([open]) { display: none; }
   .hero { grid-template-columns: 1fr; min-height: 0; gap: 30px; padding-block: 40px 34px; }
   .hero-copy h1 { margin-block: 13px 15px; font-size: clamp(3rem, 12vw, 5rem); }
   .hero-description { max-width: 33ch; }
-  .hero-cta { margin-top: 17px; }
+  .hero-actions { margin-top: 17px; }
   .source-example { min-height: 304px; padding: 13px 17px 17px; border-radius: 17px; }
   .example-paper { top: 52px; width: 75%; height: 218px; padding: 12px; }
   .example-response { margin-left: 13%; padding: 11px; }

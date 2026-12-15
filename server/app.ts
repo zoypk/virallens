@@ -84,9 +84,14 @@ export function createApp(config: AppConfig, db: Pool, ai: AiProvider) {
   app.use('/api', () => { throw missing(); });
 
   // Next's export stores the nested route segment under a directory, while the client requests a dotted filename.
-  app.get(/^\/(app|login|signup|privacy)\/__next\.\1\.__PAGE__\.txt$/, (req, res, next) => {
+  app.get(/^\/(app|login|signup|privacy|review)\/__next\.\1\.__PAGE__\.txt$/, (req, res, next) => {
     const route = req.params[0];
     res.sendFile(resolve(config.staticDirectory, route, `__next.${route}`, '__PAGE__.txt'), (error) => {
+      if (error && !res.headersSent) next();
+    });
+  });
+  app.get('/review/demo.mp4', (_req, res, next) => {
+    res.sendFile(resolve('docs', 'demo.mp4'), (error) => {
       if (error && !res.headersSent) next();
     });
   });

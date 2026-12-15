@@ -1,0 +1,48 @@
+# External PDF evaluation
+
+Five questions exercise the normal upload, indexing, chat, and citation APIs with two independently published, text-based PDFs. The documents are official U.S. government works. The script downloads them directly from their publishers and checks their exact byte counts and SHA-256 hashes before uploading. It also checks the pinned page counts and sizes against the app’s limits before signup. The PDF bytes are held in memory by the runner. [GovInfo public-domain policy](https://www.govinfo.gov/about/policies#copyright) · [USGS publication record](https://pubs.usgs.gov/publication/mcs2025)
+
+## Reproduce
+
+Run the source checks without a running app or AI calls. The command verifies the downloads and uses ViralLens’s PDF extractor to confirm the four answerable cases have their expected anchors on the specified physical pages. For E03 it checks the year headings and complete price row.
+
+```sh
+npm run test:external -- --check-sources
+```
+
+Run the five cases against a running ViralLens instance configured for real Workers AI. Use the origin configured on that instance.
+
+```sh
+LIVE_APP_ORIGIN=http://localhost:3000 RUN_EXTERNAL_EVAL=1 npm run test:external
+```
+
+```powershell
+$env:LIVE_APP_ORIGIN = 'http://localhost:3000'
+$env:RUN_EXTERNAL_EVAL = '1'
+npm run test:external
+```
+
+The runner signs up with a fresh random login, scopes each conversation to one document, and reports each app status, claim text, physical citation pages, and result. A positive case checks for the expected phrase and units in a claim linked to an excerpt on the expected page, then verifies citation records through the citation API. An abstention must return zero claims and citations. The matchers cover the expected facts and common phrasings. Read the claims when interpreting a run.
+
+The runner deletes its uploads, checks the file routes and conversation list, and signs out. The app retains the generated account record because it has no self-service account deletion. A changed publisher download, failed case, request error, or cleanup error produces a nonzero exit. Public-source results cover these five cases on the recorded run.
+
+## Sources and expected results
+
+| PDF | Layout and pagination | Publisher copy |
+| --- | --- | --- |
+| 36 CFR § 2.16, July 1, 2024 edition | Two-column regulation, physical page 1 is printed page 26 | [GovInfo PDF](https://www.govinfo.gov/content/pkg/CFR-2024-title36-vol1/pdf/CFR-2024-title36-vol1-sec2-16.pdf) |
+| USGS *Mineral Commodity Summaries 2025* chapter on construction sand and gravel | Tables and prose, physical pages 1–2 are printed pages 152–153 | [USGS PDF](https://pubs.usgs.gov/periodicals/mcs2025/mcs2025-sand-gravel.pdf) |
+
+| Case | Expected result | Physical page |
+| --- | --- | --- |
+| E01 | A slow walk when passing close to pedestrians or cyclists | 1 |
+| E02 | Six feet maximum for a pet leash | 1 |
+| E03 | The 2023 U.S. average unit price was 12.54 U.S. dollars per metric ton | 1 |
+| E04 | Crushed stone is often substituted for natural sand and gravel | 2 |
+| E05 | Abstain on Canada’s 2023 unit price. The report gives a U.S. price series and a Canadian share of U.S. imports. | — |
+
+The hashes, full prompts, and case matchers are in [the case manifest](../scripts/external-eval-cases.ts).
+
+## Source verification
+
+The extractor found all four expected anchors. It reported that text order or columns may be incomplete on GovInfo physical page 1 and on both USGS pages. The GovInfo text interleaves the two columns. The USGS price row retained the years from 2020 through 2024 and the matching unit prices, including 12.54 in the 2023 position. Both USGS pages were also inspected for E05. The Canada reference gives an import share and the unit price table covers the United States. These checks verify the pinned PDF evidence and extraction. Model answers and abstentions require the live command.

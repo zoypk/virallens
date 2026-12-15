@@ -21,3 +21,9 @@ The first live finance question abstained because the model abbreviated an exact
 A later leave query included unrelated policy details, which the verifier rejected. The app now preserves independently supported claims that directly answer the question and withholds the unsupported details. Conflicting answers still require support for every reported position.
 
 These cases are examples from a small set of fictional English PDFs. They give no aggregate accuracy estimate for unseen PDFs.
+
+## Reviewer experience update
+
+The browser suite now checks the public walkthrough, downloadable sample integrity, video byte ranges, one-click sample upload into a private library, and precise highlighting on the original PDF. It also checks that a repeated quote retains the excerpt without placing a highlight on a guessed location. The upload and chat in these browser tests use the explicit test provider.
+
+The separate public-source check found all four expected anchors on the correct physical pages in two pinned government PDFs. The parser reported possible column or reading-order issues on all three pages. [Public-document evaluation and limitations](EXTERNAL_EVAL.md)
