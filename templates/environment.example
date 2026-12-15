@@ -1,0 +1,25 @@
+# Proposed configuration contract. Codex must produce a matching root .env.example.
+# Copy to an ignored .env only after implementing the app. These are not live credentials.
+NODE_ENV=development
+PORT=3000
+APP_ORIGIN=http://localhost:3000
+BETTER_AUTH_URL=http://localhost:3000
+BETTER_AUTH_SECRET=
+
+# Compose should override this inside the app container to use its database service.
+# Local-only database credentials may be supplied by Compose; never reuse them on Render.
+DATABASE_URL=postgresql://virallens:local_only_password@localhost:5432/virallens
+
+CLOUDFLARE_ACCOUNT_ID=
+CLOUDFLARE_API_TOKEN=
+CF_EMBEDDING_MODEL=@cf/baai/bge-base-en-v1.5
+CF_CHAT_MODEL=@cf/meta/llama-3.3-70b-instruct-fp8-fast
+
+MAX_UPLOAD_BYTES=20971520
+MAX_PDF_PAGES=200
+MAX_DOCUMENTS_PER_USER=10
+MAX_BYTES_PER_USER=52428800
+MAX_CHUNKS_PER_DOCUMENT=1200
+# Proposed headroom under a 1 GB hosted DB; actual DB size includes text, vectors and indexes.
+MAX_DATABASE_BYTES=734003200
+JOB_CONCURRENCY=1

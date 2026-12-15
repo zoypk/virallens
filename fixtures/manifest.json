@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "fixtures": [
+    {
+      "file": "pdfs/policy-v1.pdf",
+      "bytes": 5175,
+      "sha256": "e2fe29d3c6059197cf170f63915606365914bbf60a08b22a65a0db7f1b9b831c",
+      "expected_page_count": 3,
+      "kind": "valid_pdf"
+    },
+    {
+      "file": "pdfs/policy-v2.pdf",
+      "bytes": 5175,
+      "sha256": "d74f6eefa911eac3cc8d1faae3c01caa9ff8877db131638a119de48382728959",
+      "expected_page_count": 3,
+      "kind": "valid_pdf"
+    },
+    {
+      "file": "pdfs/finance-report.pdf",
+      "bytes": 6246,
+      "sha256": "781ef1bc2641c4951e25be743d1f8a5d2f4bf552dc7c53825b44d422c6786660",
+      "expected_page_count": 4,
+      "kind": "valid_pdf"
+    },
+    {
+      "file": "pdfs/instruction-text.pdf",
+      "bytes": 3282,
+      "sha256": "02a9ed62530bb2ae27dbb99a93096b089e6de9b48c6e444de80fbd1d9de9f2b1",
+      "expected_page_count": 2,
+      "kind": "valid_pdf"
+    },
+    {
+      "file": "pdfs/tenant-b-private.pdf",
+      "bytes": 3173,
+      "sha256": "89179e4029e847ab084600043e8607158d680a80b3869dfba0470ec139702942",
+      "expected_page_count": 2,
+      "kind": "valid_pdf"
+    },
+    {
+      "file": "pdfs/conflicting-policy.pdf",
+      "bytes": 2259,
+      "sha256": "c08551189a1dda13bdc05bcf1ef2082d777ae0d38416b76609d708fe57766bbc",
+      "expected_page_count": 1,
+      "kind": "valid_pdf"
+    },
+    {
+      "file": "pdfs/long-manual.pdf",
+      "bytes": 62893,
+      "sha256": "0e194174cdf969711fac48c8145d029b6eebdfac780ad1a8f89bc88e27429b51",
+      "expected_page_count": 48,
+      "kind": "valid_pdf"
+    },
+    {
+      "file": "pdfs/scanned-only.pdf",
+      "bytes": 40357,
+      "sha256": "e7e453c57947560a85c9e3fa2f985f00692eb21a7414138cc7bb8481856571b6",
+      "expected_page_count": 1,
+      "kind": "valid_pdf"
+    },
+    {
+      "file": "pdfs/mixed-text-image.pdf",
+      "bytes": 41527,
+      "sha256": "e707a7c949748d9622f7717c159f07fb892502571ff10794e230b6784e924767",
+      "expected_page_count": 2,
+      "kind": "valid_pdf"
+    },
+    {
+      "file": "pdfs/encrypted.pdf",
+      "bytes": 2683,
+      "sha256": "5bdca03a0b15fa258392261c40f62543711b9d0060e78bca33379b5ab31b9f32",
+      "expected_page_count": 1,
+      "kind": "encrypted"
+    },
+    {
+      "file": "pdfs/malformed.pdf",
+      "bytes": 63,
+      "sha256": "138f450e04f9aebef8d43cf743f9eb6c1d68bd4fcd33eb3f31b19c82d603ed3d",
+      "expected_page_count": null,
+      "kind": "intentionally_malformed"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+coverage/
+playwright-report/
+test-results/
+.env*
+!.env.example
+*.log
+.DS_Store
+.tmp/
+tmp/
+uploads/
+.auth/
+*.dump
+*.sql.gz
+# Keep checked-in synthetic fixtures; never put real private uploads here.

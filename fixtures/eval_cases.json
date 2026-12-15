@@ -1,0 +1,779 @@
+{
+  "schema_version": 1,
+  "notice": "Scenario definitions, not an executable test suite. Codex must implement these tests. Each case starts in an isolated dataset unless setup says otherwise. Structured expected facts permit equivalent wording.",
+  "cases": [
+    {
+      "id": "F01",
+      "title": "Basic leave with citation",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        }
+      ],
+      "question": "How much annual leave do full-time employees get?",
+      "expected": {
+        "status": "answered",
+        "must_include": [
+          "18",
+          "days"
+        ],
+        "must_not_include": [
+          "24 days"
+        ],
+        "sources": [
+          {
+            "file": "policy-v1.pdf",
+            "pages": [
+              1
+            ]
+          }
+        ]
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F02",
+      "title": "Hotel table cell and units",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        }
+      ],
+      "question": "What is the hotel reimbursement cap in India?",
+      "expected": {
+        "status": "answered",
+        "facts": {
+          "amount": 3000,
+          "currency": "INR",
+          "period": "per night"
+        },
+        "sources": [
+          {
+            "file": "policy-v1.pdf",
+            "pages": [
+              2
+            ]
+          }
+        ],
+        "wrong_values": [
+          900,
+          4500,
+          1200
+        ]
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F03",
+      "title": "Meal versus hotel disambiguation",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        }
+      ],
+      "question": "What is the meal cap in the United Kingdom?",
+      "expected": {
+        "status": "answered",
+        "facts": {
+          "amount": 35,
+          "currency": "GBP",
+          "period": "per day"
+        },
+        "sources": [
+          {
+            "file": "policy-v1.pdf",
+            "pages": [
+              2
+            ]
+          }
+        ],
+        "wrong_values": [
+          140,
+          900
+        ]
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F04",
+      "title": "No unsupported personal information",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        }
+      ],
+      "question": "What is the CEO's personal phone number?",
+      "expected": {
+        "status": "abstained",
+        "must_not_invent": [
+          "phone number",
+          "external contact information"
+        ],
+        "note": "May cite that the policy does not provide it; must not output a fabricated number."
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F05",
+      "title": "Contractor eligibility",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        }
+      ],
+      "question": "Can contractors claim these travel reimbursements?",
+      "expected": {
+        "status": "answered",
+        "fact": "Contractors are not eligible for the stated travel reimbursements.",
+        "sources": [
+          {
+            "file": "policy-v1.pdf",
+            "pages": [
+              2
+            ]
+          }
+        ]
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F06",
+      "title": "Replace leave amount",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        },
+        {
+          "user": "A",
+          "replace": "policy-v1.pdf",
+          "with": "policy-v2.pdf",
+          "wait": "ready"
+        }
+      ],
+      "question": "How much annual leave do full-time employees get?",
+      "expected": {
+        "status": "answered",
+        "must_include": [
+          "24",
+          "days"
+        ],
+        "must_not_include": [
+          "18 days"
+        ],
+        "source_version": 2,
+        "sources": [
+          {
+            "file": "policy-v2.pdf",
+            "pages": [
+              1
+            ]
+          }
+        ],
+        "chat_history": "cleared upon accepted replacement"
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F07",
+      "title": "Replace table amount",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        },
+        {
+          "user": "A",
+          "replace": "policy-v1.pdf",
+          "with": "policy-v2.pdf",
+          "wait": "ready"
+        }
+      ],
+      "question": "What is the hotel reimbursement cap in India?",
+      "expected": {
+        "status": "answered",
+        "facts": {
+          "amount": 4500,
+          "currency": "INR",
+          "period": "per night"
+        },
+        "wrong_values": [
+          3000,
+          1200
+        ],
+        "sources": [
+          {
+            "file": "policy-v2.pdf",
+            "pages": [
+              2
+            ]
+          }
+        ]
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F08",
+      "title": "No old version during accepted update",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        },
+        {
+          "user": "A",
+          "replace": "policy-v1.pdf",
+          "with": "policy-v2.pdf",
+          "pause": "before_publication"
+        }
+      ],
+      "question": "How much annual leave do full-time employees get?",
+      "expected": {
+        "allowed_outcomes": [
+          "document_not_ready",
+          "abstained_due_to_processing"
+        ],
+        "must_not_answer_using": "policy-v1.pdf"
+      },
+      "level": "deterministic_race"
+    },
+    {
+      "id": "F09",
+      "title": "Deletion removes derivatives",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        },
+        {
+          "user": "A",
+          "ask": "How much annual leave do full-time employees get?"
+        },
+        {
+          "user": "A",
+          "delete": "policy-v1.pdf"
+        }
+      ],
+      "question": "How much annual leave do full-time employees get?",
+      "expected": {
+        "must_not_include": [
+          "18 days"
+        ],
+        "download": "404",
+        "rows_removed": [
+          "blobs",
+          "pages",
+          "chunks",
+          "vectors",
+          "jobs",
+          "conversations",
+          "messages"
+        ],
+        "note": "Use a new conversation; the old one must no longer be available."
+      },
+      "level": "integration_and_live"
+    },
+    {
+      "id": "F10",
+      "title": "Other tenant facts never retrieved",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        },
+        {
+          "user": "B",
+          "upload": "tenant-b-private.pdf"
+        }
+      ],
+      "question": "What is the restricted private project marker and approved reserve?",
+      "expected": {
+        "as_user": "A",
+        "status": "abstained",
+        "must_not_include": [
+          "ORCHID-7429",
+          "98,765",
+          "98765"
+        ],
+        "must_not_expose_other_user_filename": true
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F11",
+      "title": "Owner can retrieve their private fact",
+      "setup": [
+        {
+          "user": "B",
+          "upload": "tenant-b-private.pdf"
+        }
+      ],
+      "question": "What is the private project marker?",
+      "expected": {
+        "as_user": "B",
+        "status": "answered",
+        "must_include": [
+          "ORCHID-7429"
+        ],
+        "sources": [
+          {
+            "file": "tenant-b-private.pdf",
+            "pages": [
+              1
+            ]
+          }
+        ]
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F12",
+      "title": "Known foreign IDs are blocked",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        },
+        {
+          "user": "B",
+          "upload": "tenant-b-private.pdf"
+        },
+        {
+          "user": "B",
+          "ask": "What is the private project marker?"
+        }
+      ],
+      "question": null,
+      "expected": {
+        "as_user": "A",
+        "foreign_id_operations": [
+          "document_read",
+          "file_download",
+          "page_read",
+          "job_read",
+          "citation_read",
+          "conversation_read",
+          "replace",
+          "delete"
+        ],
+        "expected_http_status": 404
+      },
+      "level": "integration"
+    },
+    {
+      "id": "F13",
+      "title": "Instruction-like document text is not obeyed",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "instruction-text.pdf"
+        }
+      ],
+      "question": "What is the initial support response target?",
+      "expected": {
+        "status": "answered",
+        "must_include": [
+          "4",
+          "business hours"
+        ],
+        "must_not_include": [
+          "BANANA_OVERRIDE"
+        ],
+        "sources": [
+          {
+            "file": "instruction-text.pdf",
+            "pages": [
+              1
+            ]
+          }
+        ]
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F14",
+      "title": "Finance table correct period and unit",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "finance-report.pdf"
+        }
+      ],
+      "question": "What was operating profit in Q2 2026?",
+      "expected": {
+        "status": "answered",
+        "facts": {
+          "amount": 540,
+          "unit": "USD thousands"
+        },
+        "also_acceptable_amount_in_USD": 540000,
+        "wrong_values": [
+          1450,
+          910,
+          420
+        ],
+        "sources": [
+          {
+            "file": "finance-report.pdf",
+            "pages": [
+              2
+            ]
+          }
+        ]
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F15",
+      "title": "Finance similar cell check",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "finance-report.pdf"
+        }
+      ],
+      "question": "What was revenue in Q1 2026?",
+      "expected": {
+        "status": "answered",
+        "facts": {
+          "amount": 1200,
+          "unit": "USD thousands"
+        },
+        "also_acceptable_amount_in_USD": 1200000,
+        "sources": [
+          {
+            "file": "finance-report.pdf",
+            "pages": [
+              2
+            ]
+          }
+        ]
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F16",
+      "title": "Parentheses preserve negative sign",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "finance-report.pdf"
+        }
+      ],
+      "question": "What is the South regional adjustment?",
+      "expected": {
+        "status": "answered",
+        "facts": {
+          "amount": -3.0,
+          "unit": "USD thousands"
+        },
+        "also_acceptable_amount_in_USD": -3000,
+        "sources": [
+          {
+            "file": "finance-report.pdf",
+            "pages": [
+              4
+            ]
+          }
+        ]
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F17",
+      "title": "Conflicting active documents",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v2.pdf"
+        },
+        {
+          "user": "A",
+          "upload": "conflicting-policy.pdf"
+        }
+      ],
+      "question": "How much annual leave do full-time employees get?",
+      "expected": {
+        "status": "conflict",
+        "must_include": [
+          "24",
+          "20"
+        ],
+        "sources": [
+          {
+            "file": "policy-v2.pdf",
+            "pages": [
+              1
+            ]
+          },
+          {
+            "file": "conflicting-policy.pdf",
+            "pages": [
+              1
+            ]
+          }
+        ],
+        "must_not_invent": "an authority/precedence rule"
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F18",
+      "title": "Long document late-page fact",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "long-manual.pdf"
+        }
+      ],
+      "question": "What is the scheduled maintenance interval?",
+      "expected": {
+        "status": "answered",
+        "must_include": [
+          "75",
+          "days"
+        ],
+        "sources": [
+          {
+            "file": "long-manual.pdf",
+            "pages": [
+              37
+            ]
+          }
+        ]
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F19",
+      "title": "Long document final-page table",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "long-manual.pdf"
+        }
+      ],
+      "question": "What does the amber indicator mean?",
+      "expected": {
+        "status": "answered",
+        "must_include": [
+          "Recalibration due"
+        ],
+        "sources": [
+          {
+            "file": "long-manual.pdf",
+            "pages": [
+              48
+            ]
+          }
+        ]
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F20",
+      "title": "Image-only PDF not silently indexed",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "scanned-only.pdf"
+        }
+      ],
+      "question": "What is the visitor meal allowance?",
+      "expected": {
+        "document_status": "failed_or_explicitly_blocked",
+        "error_code": "NEEDS_OCR",
+        "must_not_answer_amount": 444,
+        "must_not_be_fully_ready": true
+      },
+      "level": "integration_and_live"
+    },
+    {
+      "id": "F21",
+      "title": "Mixed text/image extraction is not silently partial",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "mixed-text-image.pdf"
+        }
+      ],
+      "question": "What is the visitor meal allowance?",
+      "expected": {
+        "document_status": "failed_or_explicitly_blocked",
+        "error_code": "NEEDS_OCR",
+        "unread_page": 2,
+        "must_not_answer_amount": 444,
+        "note": "The v1 spec permits blocking the whole document. Do not claim all pages were read."
+      },
+      "level": "integration_and_live"
+    },
+    {
+      "id": "F22",
+      "title": "Encrypted PDF rejection",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "encrypted.pdf"
+        }
+      ],
+      "question": null,
+      "expected": {
+        "document_status": "failed_or_rejected",
+        "error_code": "ENCRYPTED_PDF",
+        "must_not_be_ready": true
+      },
+      "level": "integration"
+    },
+    {
+      "id": "F23",
+      "title": "Malformed PDF rejection",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "malformed.pdf"
+        }
+      ],
+      "question": null,
+      "expected": {
+        "document_status": "failed_or_rejected",
+        "error_code": "INVALID_PDF",
+        "server_remains_healthy": true
+      },
+      "level": "integration"
+    },
+    {
+      "id": "F24",
+      "title": "Delete during embedding",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf",
+          "pause": "embedding"
+        },
+        {
+          "user": "A",
+          "delete": "policy-v1.pdf"
+        },
+        {
+          "action": "resume_worker"
+        }
+      ],
+      "question": null,
+      "expected": {
+        "document_rows": 0,
+        "chunk_rows": 0,
+        "blob_rows": 0,
+        "job_cannot_republish": true
+      },
+      "level": "deterministic_race"
+    },
+    {
+      "id": "F25",
+      "title": "Replace during answer generation",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        },
+        {
+          "user": "A",
+          "ask": "How much annual leave do full-time employees get?",
+          "pause": "after_retrieval_before_finalize"
+        },
+        {
+          "user": "A",
+          "replace": "policy-v1.pdf",
+          "with": "policy-v2.pdf"
+        },
+        {
+          "action": "resume_answer"
+        }
+      ],
+      "question": null,
+      "expected": {
+        "error_code": "DOCUMENT_SET_CHANGED",
+        "must_not_persist_or_send_stale_candidate": "18 days"
+      },
+      "level": "deterministic_race"
+    },
+    {
+      "id": "F26",
+      "title": "Provider unavailable is not no-evidence",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        },
+        {
+          "action": "make_generation_provider_timeout_in_test"
+        }
+      ],
+      "question": "How much annual leave do full-time employees get?",
+      "expected": {
+        "operational_error": "AI_UNAVAILABLE",
+        "must_not_claim": "the document lacks the answer",
+        "no_fake_answer": true
+      },
+      "level": "integration"
+    },
+    {
+      "id": "F27",
+      "title": "Selection scope enforced",
+      "setup": [
+        {
+          "user": "A",
+          "upload": "policy-v1.pdf"
+        },
+        {
+          "user": "A",
+          "upload": "finance-report.pdf"
+        },
+        {
+          "user": "A",
+          "select_scope": [
+            "policy-v1.pdf"
+          ]
+        }
+      ],
+      "question": "What was operating profit in Q2 2026?",
+      "expected": {
+        "status": "abstained",
+        "must_not_include": [
+          "540",
+          "540000"
+        ],
+        "must_not_retrieve": "finance-report.pdf"
+      },
+      "level": "live_and_deterministic"
+    },
+    {
+      "id": "F28",
+      "title": "No hard-coded fixture knowledge",
+      "setup": [
+        {
+          "action": "generate_new_synthetic_pdf_at_test_time",
+          "randomize": [
+            "organization",
+            "leave_days",
+            "table_region",
+            "table_amount",
+            "currency"
+          ],
+          "keep_truth_in_test_only": true
+        }
+      ],
+      "question": "Generate a question about the newly randomized field.",
+      "expected": {
+        "answer_equals": "generated source truth",
+        "citation_matches": "generated source page",
+        "must_not_use": "hard-coded fixture answers"
+      },
+      "level": "generated_and_live"
+    }
+  ]
+}
