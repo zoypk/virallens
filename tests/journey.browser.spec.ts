@@ -95,7 +95,8 @@ test('two private sessions upload, inspect citations, replace, delete and sign b
     await expect(page.getByText(replacementName, { exact: true })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Log out' }).click();
-    await page.goto('/app/');
+    await expect(page.getByRole('heading', { name: 'Log in to ViralLens' })).toBeVisible();
+    await page.goto('/app/', { waitUntil: 'commit' });
     await expect(page).toHaveURL(/\/login\/?$/);
     await login(page, email, 'deliberately incorrect password');
     await expect(page.getByText('The email or password is incorrect.')).toBeVisible();
