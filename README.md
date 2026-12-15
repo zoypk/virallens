@@ -52,7 +52,7 @@ Only the signed-in owner can access a document through the app. Source text is p
 
 Use Node 24 and run `npm ci`. Run `npm run lint`, `npm run typecheck`, `npm run test:unit`, and `npm run build`. Point `TEST_DATABASE_URL` at a disposable Postgres database with pgvector, then run `npx playwright install chromium` and `npm run verify`. The integration and browser suites inject an explicit test provider. For real inference, set `RUN_LIVE_AI=1` and run `npm run test:live` against the running Compose application. `LIVE_APP_ORIGIN` can override the local origin.
 
-The external evaluation fetches two pinned public PDFs from GovInfo and USGS. Use `npm run test:external -- --check-sources` to verify the downloads and check the four expected facts against the parser’s output. The separate five-question model run checks answers, citations, and abstention through the real app. [Reproduce the external evaluation](docs/EXTERNAL_EVAL.md)
+The first hosted Workers AI run passed all five cases on two pinned public PDFs from GovInfo and USGS. Four answers linked to the expected physical page, and the app abstained when the requested price was absent. Use `npm run test:external -- --check-sources` to verify the downloads and check the expected facts against the parser’s output. [Per-question results and reproduction steps](docs/EXTERNAL_EVAL.md)
 
 The [Render Blueprint](render.yaml) describes a Free Docker service and Free Postgres in the same region. The current hosted database expires January 14, 2027. The local Compose command remains available after that date. For a new deployment, set the Cloudflare values in Render and use the generated authentication secret, internal database connection, and service HTTPS origin.
 

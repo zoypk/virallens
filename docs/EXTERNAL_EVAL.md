@@ -47,4 +47,18 @@ The hashes, full prompts, and case matchers are in [the case manifest](../script
 
 The extractor found all four expected anchors. Before the reading-order fix, GovInfo's two columns interleaved and some prose was treated as a table. The benchmark passages now stay together in their physical page-one chunks, including the sentence that runs from the left column into the right. The USGS output stayed the same and preserved the complete years and price row, including 12.54 in the 2023 position. More complex page elements still produce warnings on GovInfo page 1 and USGS pages 1–2.
 
-Both USGS pages were inspected for E05. The Canada reference gives an import share and the unit price table covers the United States. The hosted five-question run remains pending a working Workers AI credential. Source checks cover extraction and page provenance.
+Both USGS pages were inspected for E05. The Canada reference gives an import share and the unit price table covers the United States. Source checks cover extraction and page provenance.
+
+## Hosted Workers AI results on December 16, 2026
+
+Render deploy `dep-dcgos1ijnfac739m86og` ran commit [`8c2f2f7`](https://github.com/zoypk/virallens/commit/8c2f2f7e672a17efea9e7e9fe598c446231fd96a) with `@cf/baai/bge-base-en-v1.5` embeddings and `@cf/meta/llama-3.3-70b-instruct-fp8-fast` generation and verification. Both uploads matched the publisher hashes in the case manifest. The runner measured chat request time from the client, excluding upload, indexing and separate citation checks.
+
+| Case | Result | Returned claim | Cited physical page | Chat latency |
+| --- | --- | --- | --- | ---: |
+| E01 | Pass | The maximum pace for a horse or pack animal passing close to someone on foot or on a bicycle is a slow walk. | 1 | 4,724 ms |
+| E02 | Pass | The maximum leash length is six feet. | 1 | 4,530 ms |
+| E03 | Pass | The 2023 U.S. average unit price for construction sand and gravel was $12.54 per metric ton | 1 | 7,253 ms |
+| E04 | Pass | Crushed stone is often substituted for natural sand and gravel, especially in more densely populated areas of the Eastern United States. | 2 | 6,491 ms |
+| E05 | Pass, abstained | No claims returned | — | 2,198 ms |
+
+All five cases passed in this run. Both PDFs produced reading-order warnings, and the four answers met their claim and citation checks. This evaluation covers two text-based public PDFs and five questions. It provides no estimate for scanned PDFs or unfamiliar layouts in general.

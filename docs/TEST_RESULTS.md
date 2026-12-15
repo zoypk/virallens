@@ -32,4 +32,12 @@ The separate public-source check found all four expected anchors on the correct 
 
 The expanded checks passed 15 unit tests, seven PostgreSQL and pgvector integration tests, and three Chromium journeys. They cover signed currency quotes, an adjacent table after two-column prose, a scanned-page error that persists through the ingestion job, and chat notices that follow the selected scope. Tests that invoke the chat pipeline use the explicit test provider.
 
-The pinned-source check found all four expected facts again. The two GovInfo benchmark passages now stay together in their original page-one chunks. The USGS table retained the complete year and price row. The hosted five-question model run remains pending a working Workers AI credential. [Public-document evaluation](EXTERNAL_EVAL.md)
+The pinned-source check found all four expected facts again. The two GovInfo benchmark passages now stay together in their original page-one chunks. The USGS table retained the complete year and price row.
+
+## Hosted Workers AI on December 16, 2026
+
+The five-question public-document run passed on Render deploy `dep-dcgos1ijnfac739m86og`. It returned four cited answers and one expected abstention, and the runner completed its deletion and sign-out checks. Chat requests took 2.2–7.3 seconds. [Per-question results](EXTERNAL_EVAL.md)
+
+The separate `RUN_LIVE_AI=1 npm run test:live` run passed on the same deploy. Ten real model requests exercised cited answers, expected abstention, conflicting policies, a finance table, a long manual, instruction-like PDF text, and a randomized unfamiliar PDF. The lifecycle checks covered fresh signup, cross-account PDF and citation denial, immediate invalidation of old citations on replacement, and removal of files, citations and chat on deletion.
+
+A fresh Playwright Chromium session signed up, uploaded the reviewer sample, received an 18-day leave answer from Workers AI, and opened the highlighted excerpt on page 1 of the original PDF. Deleting the sample cleared the library and conversations in the browser.

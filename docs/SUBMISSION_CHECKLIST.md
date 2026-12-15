@@ -7,7 +7,7 @@
 - Architecture, trade-offs, privacy, and limitations · [README](../README.md)
 - Build prompts and an observed AI mistake · [AI development notes](AI_USAGE.md)
 - Automated and live verification · [test results](TEST_RESULTS.md)
-- Reproducible public-document evaluation · [sources, expected outcomes, and commands](EXTERNAL_EVAL.md)
+- Reproducible public-document evaluation · [sources, five real-model outcomes, and commands](EXTERNAL_EVAL.md)
 
 ## Reviewer access
 
@@ -24,6 +24,5 @@ The repository and bundle include the demo video and documentation. The hosted w
 ## Before sending
 
 - Check reviewer access to the repository or bundle and the video.
-- From a fresh account on Render, verify signup, PDF upload, cited chat, tenant isolation, replacement, abstention, and deletion.
-- Include the live public-document benchmark results and report any misses. Use the [run instructions](EXTERNAL_EVAL.md) to reproduce them.
-- Share the hosted walkthrough once real inference has been checked. Share the Compose instructions alongside it.
+- Keep the [hosted verification results](TEST_RESULTS.md) and the [per-question public-document results](EXTERNAL_EVAL.md) with the handoff.
+- Share the hosted walkthrough and Compose instructions together. If hosting credentials have changed, confirm that a fresh account can still get a cited answer.
