@@ -90,8 +90,12 @@ export async function groundAnswer({ ai, question, previousQuestions, candidates
       new Set(grounded.flatMap(({ sources }) => sources.map(({ chunkId, quote }) => `${chunkId}:${quote}`))).size < 2)) return abstain();
   const verified = verificationSchema.safeParse(await ai.verify({ question, status, claims: review }));
   if (!verified.success || verified.data.verdicts.length !== claims.length) throw new AiError("AI_UNAVAILABLE");
-  if (verified.data.verdicts.some((result) => result !== "supported") ||
-      verified.data.conflict !== (status === "conflict")) return abstain();
+  if (verified.data.conflict !== (status === "conflict")) return abstain();
+  if (status === "answered") {
+    const supported = grounded.filter((_claim, index) => verified.data.verdicts[index] === "supported");
+    return supported.length ? { status, claims: supported } : abstain();
+  }
+  if (verified.data.verdicts.some((result) => result !== "supported")) return abstain();
   return { status, claims: grounded };
 }
 

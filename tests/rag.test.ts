@@ -161,6 +161,20 @@ test("grounding binds raw excerpts and rejects adjacent-cell, invented, and unau
   assert.equal((await groundAnswer({ ...input, ai: testAi(answer("South's adjustment was -3.", "South | (3")) })).status, "abstained");
 });
 
+test("only independently supported claims that answer the question survive review", async () => {
+  const relevant = "Staff receive 18 days of annual leave.";
+  const irrelevant = "Unused days expire on March 31.";
+  const sources = [relevant, irrelevant];
+  const ai = testAi({
+    status: "answered", reason: null,
+    claims: sources.map((text) => ({ text, evidence: [{ sourceId: "E1", quote: text }] })),
+  }, { verdicts: ["supported", "unsupported"], conflict: false });
+  const result = await groundAnswer({ ai, question: "How much leave do staff receive?", previousQuestions: [],
+    candidates: [{ chunkId: "policy", versionId: "latest", text: sources.join("\n") }] });
+  assert.equal(result.status, "answered");
+  assert.deepEqual(result.claims.map(({ text }) => text), [relevant]);
+});
+
 test("structured conflict can disclose distinct reports from the same current version", async () => {
   const sources = ["Holiday allowance is 18 days.", "Holiday allowance is 20 days."];
   const ai = testAi({
