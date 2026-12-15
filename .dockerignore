@@ -14,4 +14,6 @@ templates
 reference
 prompts
 tests
+scripts
+playwright.config.ts
 *.tsbuildinfo
