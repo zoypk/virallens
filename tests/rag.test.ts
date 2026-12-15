@@ -10,15 +10,18 @@ import { embeddingTokenCount, fitsEmbedding } from "../server/rag/tokens.js";
 
 const fixture = (name: string) => readFile(new URL(`../fixtures/pdfs/${name}.pdf`, import.meta.url));
 
-function landscapePdf(pages: string[][]): Buffer {
+function landscapePdf(pages: (string | { x: number; text: string }[])[][], rowStep = 21): Buffer {
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${i * 2 + 4} 0 R`).join(" ")}] >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>",
   ];
   for (const [index, rows] of pages.entries()) {
-    const content = rows.flatMap((row, rowIndex) => row.split("|").map((cell, column) =>
-      `BT /F1 10 Tf 1 0 0 1 ${46 + 252 * column} ${520 - 21 * rowIndex} Tm (${cell}) Tj ET\n`)).join("");
+    const content = rows.flatMap((row, rowIndex) => {
+      const cells = typeof row === "string" ? row.split("|").map((text, i) => ({ text, x: 46 + 252 * i })) : row;
+      return cells.map(({ text, x }) =>
+        `BT /F1 10 Tf 1 0 0 1 ${x} ${520 - rowStep * rowIndex} Tm (${text.replace(/[\\()]/gu, "\\$&")}) Tj ET\n`);
+    }).join("");
     objects.push(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R >> >> /Contents ${index * 2 + 5} 0 R >>`,
       `<< /Length ${Buffer.byteLength(content)} >>\nstream\n${content}endstream`,
@@ -64,13 +67,15 @@ test("worker processes the whole 48-page manual, including the late fact and fin
 const awaitedManual = await fixture("long-manual");
 
 test("fixtures reject unread mixed and scanned pages, encryption, and malformed PDF", async () => {
-  for (const [name, code] of [
-    ["mixed-text-image", "NEEDS_OCR"], ["scanned-only", "NEEDS_OCR"],
+  for (const [name, code, page] of [
+    ["mixed-text-image", "NEEDS_OCR", 2], ["scanned-only", "NEEDS_OCR", 1],
     ["encrypted", "ENCRYPTED_PDF"], ["malformed", "INVALID_PDF"],
-  ]) {
+  ] as const) {
     const bytes = await fixture(name);
-    await assert.rejects(() => extractPdf(bytes, 200), { code });
+    await assert.rejects(() => extractPdf(bytes, 200), { code, page });
+    await assert.rejects(() => extractPdfInWorker(bytes, 200, 1_200, () => {}), { code, page });
   }
+  await assert.rejects(() => extractPdf(landscapePdf([[]]), 20), { code: "NEEDS_OCR", page: undefined });
 });
 
 test("unfamiliar landscape grid preserves randomized figures and repeated on-page header; blank pages are valid", async () => {
@@ -92,15 +97,51 @@ test("unfamiliar landscape grid preserves randomized figures and repeated on-pag
     { code: "UNSUPPORTED_LAYOUT" });
 });
 
-test("parallel text columns produce an extraction warning without inventing a table header", async () => {
+test("two-column paragraphs read down each column before a same-page table", async () => {
+  const title = "Maintenance procedures for the municipal operations and repair teams";
+  const left = ["The response crew must record the", "meter readings before replacing the",
+    "seal assembly. The supervisor also", "checks the gauge for loose fittings.", "Secure the panel after inspection."];
+  const right = ["The calibration crew must record", "pressure readings after tightening",
+    "each nozzle. The coordinator then", "reviews the report for fluctuations.", "(1) Mark defective nozzles."];
+  const columnRows = left.slice(0, -1).map((line, i) => `${line}|${right[i]}`);
+  const markerRow = [{ x: 46, text: left[4] }, { x: 298, text: "(1)" }, { x: 326, text: "Mark defective nozzles." }];
+  const table = ["Location|Pressure", "Intake|92", "Exhaust|14"];
+  const { pages, warnings } = await extractPdf(landscapePdf([[
+    title, ...columnRows, markerRow, ...table,
+  ]], 12), 20);
+
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(pages[0].text.split("\n").slice(0, 11), [title, ...left, ...right]);
+  assert.deepEqual(pages[0].layout.blocks.slice(1, 11).map(({ boxes }) => boxes[0].x),
+    [46, 46, 46, 46, 46, 298, 298, 298, 298, 298]);
+  const chunks = buildChunks(pages, 20);
+  assert.ok(chunks.some(({ page, text }) => page === 1 && text.includes(left.join(" ")) && text.includes(right.join(" "))));
+  assert.ok(chunks.some(({ page, text }) => page === 1 && text.includes("Location | Pressure\nIntake | 92")));
+});
+
+test("ambiguous parallel lines still warn without inventing a table header", async () => {
   const doc = await extractPdf(landscapePdf([[
     "Earlier field observations|Current shift reports",
     "Drivers filed their reports|A new log is in effect",
     "Operators reviewed the log|The supervisor took over",
     "Several logs remain open|The plant is operating",
-  ]]), 20);
+  ]], 12), 20);
   assert.ok(doc.warnings.some((value) => value.includes("columns may be incomplete")));
   assert.ok(doc.pages[0].layout.blocks.every(({ kind }) => kind === "prose"));
+});
+
+test("a captioned table keeps corresponding text cells aligned", async () => {
+  const header = "Inspection tasks|Reporting procedures";
+  const rows = [
+    "Inspect the main valve for leaks|Record the concern in the ledger",
+    "check the supply line for a fault|enter the area and your shift",
+    "replace the damaged fittings today|tell the floor lead who took over",
+    "verify the new valve is operating|submit the log before leaving",
+  ];
+  const { pages, warnings } = await extractPdf(landscapePdf([["Table 2. Maintenance steps", header, ...rows]], 12), 20);
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(pages[0].layout.blocks.filter(({ kind }) => kind === "table")
+    .map(({ text }) => text.split("\n").at(-1)), rows.map((row) => row.replace("|", " | ")));
 });
 
 test("BGE chunking counts WordPiece and framing tokens rather than words or characters", () => {
@@ -222,4 +263,42 @@ test("benign instruction fixture remains data; malformed provider JSON is an ope
     previousQuestions: [], candidates: pdf.pages.map(({ page, text }) => ({ chunkId: String(page), versionId: "v", text })) }),
   { code: "AI_UNAVAILABLE" });
   assert.ok(asData);
+});
+
+test("grounding preserves the sign of quoted currency amounts even when the verifier accepts a claim", async () => {
+  for (const [amount, unsigned, value = "3.00"] of [
+    ["($3.00)", "$3.00"],
+    ["( $ 3.00 )", "$ 3.00"],
+    ["( £3.00)", "Adjustment ( £3.00"],
+    ["−$3.00", "$3.00"],
+    ["-          € 3.00", "€ 3.00"],
+    ["(₹3.00)", "₹3.00"],
+    ["−₹3.00", "₹3.00"],
+    ["−INR 3,000", "INR 3,000", "3,000"],
+    ["(INR 3,000)", "3,000", "3,000"],
+  ]) {
+    const text = `Adjustment ${amount}`;
+    const input = { question: "What was the adjustment?", previousQuestions: [],
+      candidates: [{ chunkId: "chunk", versionId: "version", text }] };
+    const positive = `The adjustment was positive ${value}.`;
+    const invalid = await groundAnswer({ ...input, ai: testAi(answer(positive, unsigned)) });
+    assert.equal(invalid.status, "abstained", `${unsigned} from ${text}`);
+
+    const wrongSign = await groundAnswer({ ...input, ai: testAi(answer(positive, text)) });
+    assert.equal(wrongSign.status, "abstained", text);
+
+    const valid = await groundAnswer({ ...input, ai: testAi(answer(`The adjustment was -${value}.`, amount)) });
+    assert.equal(valid.status, "answered", amount);
+    assert.equal(valid.claims[0].sources[0].quote, amount);
+  }
+});
+
+test("grounding accepts positive currency amounts and leaves ordinary parenthetical labels intact", async () => {
+  for (const text of ["Adjustment ₹3.00", "Adjustment INR 3.00", "Adjustment (QTY 3.00)"]) {
+    const result = await groundAnswer({ question: "What was the adjustment?", previousQuestions: [],
+      candidates: [{ chunkId: "chunk", versionId: "version", text }],
+      ai: testAi(answer("The adjustment was positive 3.00.", text)),
+    });
+    assert.equal(result.status, "answered", text);
+  }
 });

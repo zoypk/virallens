@@ -7,10 +7,12 @@ type PdfCode = "INVALID_PDF" | "ENCRYPTED_PDF" | "NEEDS_OCR" | "UNSUPPORTED_LAYO
 
 export class PdfError extends Error {
   readonly code: PdfCode;
+  readonly page?: number;
 
-  constructor(code: PdfCode) {
+  constructor(code: PdfCode, page?: number) {
     super(code);
     this.code = code;
+    this.page = page;
   }
 }
 
@@ -37,6 +39,7 @@ export interface ExtractedPage {
 interface ExtractedPdf { pages: ExtractedPage[]; warnings: string[] }
 interface ExtractionProgress { done: number; total: number; chunking?: boolean }
 interface Header { label: Row; sample: Row }
+interface ColumnRegion { start: number; end: number; lines: Cell[] }
 
 const clean = (text: string) => text.replace(/[\u0000-\u0008\u000e-\u001f\u007f]/g, "").replace(/\s+/gu, " ").trim();
 const round = (value: number) => Math.round(value * 10) / 10;
@@ -103,18 +106,122 @@ function matchingHeader(header: Row, sample: Row): boolean {
   });
 }
 
-const numericCells = (row: Row) => row.cells.slice(1).filter((cell) => /^[-−+$(€£\d][\p{N}.,+()−%/$€£\s-]*$/u.test(cell.text)).length;
+const numeric = (text: string) => /^[-−+$(€£\d][\p{N}.,+()−%/$€£\s-]*$/u.test(text);
+const numericCells = (row: Row) => row.cells.slice(1).filter((cell) => numeric(cell.text)).length;
 const isNote = (text: string) => /^(?:notes?|sources?|units?|all (?:amounts|figures|values))\b/i.test(text);
 
-function readBlocks(rows: Row[], page: number, previous?: Header): { blocks: Block[]; header?: Header; ambiguous: boolean } {
+function tableEnd(rows: Row[], first: number, columns?: Map<number, ColumnRegion>): number {
+  let end = first + 1;
+  while (end < rows.length && !columns?.has(end) && aligned(rows[first], rows[end]) && rows[end].y - rows[end - 1].y <= 42) end += 1;
+  return end;
+}
+
+function mergeColumn(cells: Cell[]): Cell | undefined {
+  const first = cells[0];
+  if (cells.length <= 1) return first;
+  if (cells.some((cell, i) => i > 0 &&
+      cell.x - cells[i - 1].x - cells[i - 1].width > Math.max(10, cell.height * 1.4))) return undefined;
+  const last = cells[cells.length - 1];
+  return { ...first, width: round(last.x + last.width - first.x), text: cells.map(({ text }) => text).join(" ") };
+}
+
+function wraps(lines: Cell[]): boolean {
+  const left = Math.min(...lines.map(({ x }) => x));
+  const right = Math.max(...lines.map(({ x, width }) => x + width));
+  let continuations = 0;
+  for (let i = 1; i < lines.length; i += 1) {
+    const prior = lines[i - 1];
+    const line = lines[i];
+    if (prior.width >= Math.max(8 * prior.height, 0.8 * (right - left)) && prior.text.split(" ").length >= 4 &&
+        !/[.!?;:]$/u.test(prior.text) && /^\p{Ll}/u.test(line.text) && line.x - left <= line.height &&
+        line.y - prior.y <= prior.height * 1.6) continuations += 1;
+    if (continuations >= 2) return true;
+  }
+  return false;
+}
+
+function findColumns(rows: Row[], pageWidth: number, previous?: Header): Map<number, ColumnRegion> {
+  const candidates = new Map<number, ColumnRegion>();
+  const tableRows = new Uint8Array(rows.length);
+  for (let i = 0; i + 1 < rows.length; i += 1) {
+    if (tableRows[i]) continue;
+    const row = rows[i];
+    const sample = rows[i + 1];
+    const caption = rows[i - 1];
+    const numericCount = numericCells(sample);
+    if (row.cells.length >= 2 && (numericCount || caption?.cells.length === 1 && /^table\b/iu.test(caption.text)) &&
+        matchingHeader(row, sample) && (rows[i + 2] && aligned(sample, rows[i + 2]) ||
+          aligned(row, sample) && numericCount > numericCells(row))) {
+      tableRows.fill(1, i, tableEnd(rows, i + 1));
+    }
+  }
+  // shortcut: sample plausible gutters on a bounded grid, revisit for narrow or asymmetric layouts.
+  for (let step = 16; step <= 64; step += 1) {
+    const gutter = pageWidth * step / 80;
+    let start = 0;
+    let left: Cell[] = [];
+    let right: Cell[] = [];
+    const finish = (end: number) => {
+      if (left.length >= 4 && right.length >= 4 && end > (candidates.get(start)?.end ?? start) &&
+          Math.min(left[left.length - 1].y, right[right.length - 1].y) - Math.max(left[0].y, right[0].y) >=
+            3 * Math.min(left[0].height, right[0].height) && wraps(left) && wraps(right)) {
+        candidates.set(start, { start, end, lines: [...left, ...right] });
+      }
+      start = end;
+      left = [];
+      right = [];
+    };
+    for (const [i, row] of rows.entries()) {
+      if (i > start && row.y - rows[i - 1].y >= Math.max(16, rows[i - 1].cells[0].height * 2)) finish(i);
+      const inLeft: Cell[] = [];
+      const inRight: Cell[] = [];
+      for (const cell of row.cells) {
+        if (cell.x + cell.width <= gutter - 2) inLeft.push(cell);
+        else if (cell.x >= gutter + 2) inRight.push(cell);
+      }
+      const a = mergeColumn(inLeft);
+      const b = mergeColumn(inRight);
+      if (tableRows[i] || inLeft.length + inRight.length !== row.cells.length || (inLeft.length && !a) || (inRight.length && !b) ||
+          (a && numeric(a.text)) || (b && numeric(b.text)) || (i <= 3 && previous && aligned(row, previous.sample))) {
+        finish(i);
+        start = i + 1;
+        continue;
+      }
+      if (a) left.push(a);
+      if (b) right.push(b);
+    }
+    finish(rows.length);
+  }
+
+  const regions = new Map<number, ColumnRegion>();
+  const used = new Uint8Array(rows.length);
+  for (const region of [...candidates.values()].sort((a, b) => (b.end - b.start) - (a.end - a.start))) {
+    if (used.subarray(region.start, region.end).includes(1)) continue;
+    used.fill(1, region.start, region.end);
+    regions.set(region.start, region);
+  }
+  return regions;
+}
+
+function readBlocks(rows: Row[], page: number, columns: Map<number, ColumnRegion>, previous?: Header) {
   const blocks: Block[] = [];
+  const textRows: string[] = [];
   let header: Header | undefined;
   let ambiguous = false;
   let index = 0;
   while (index < rows.length) {
+    const region = columns.get(index);
+    if (region) {
+      for (const line of region.lines) {
+        blocks.push({ kind: "prose", text: line.text, boxes: [line] });
+        textRows.push(line.text);
+      }
+      index = region.end;
+      continue;
+    }
     const row = rows[index];
-    const next = rows[index + 1];
-    const nextAfter = rows[index + 2];
+    const next = columns.has(index + 1) ? undefined : rows[index + 1];
+    const nextAfter = columns.has(index + 2) ? undefined : rows[index + 2];
     const continuation = index <= 3 && rows.slice(0, index).some(({ text }) => /\b(?:continued|cont\.)/i.test(text));
     if (previous && index <= 3 && row.text !== previous.label.text && aligned(row, previous.sample) &&
         (continuation || numericCells(row) > 0 && numericCells(previous.label) === 0)) {
@@ -130,6 +237,7 @@ function readBlocks(rows: Row[], page: number, previous?: Header): { blocks: Blo
       const footer = index === rows.length - 1 && row.cells.length === 2 && /^page \d+\b/i.test(row.cells[1].text);
       if (row.cells.length > 1 && !footer) ambiguous = true;
       blocks.push({ kind: "prose", text: row.text, boxes: row.cells });
+      textRows.push(row.text);
       index += 1;
       continue;
     }
@@ -138,8 +246,7 @@ function readBlocks(rows: Row[], page: number, previous?: Header): { blocks: Blo
       .filter((above) => above.cells.length === 1)
       .map((above) => above.text).join("\n").slice(-500);
     const dataStart = index + 1;
-    let end = dataStart + 1;
-    while (end < rows.length && aligned(candidate, rows[end]) && rows[end].y - rows[end - 1].y <= 42) end += 1;
+    const end = tableEnd(rows, dataStart, columns);
     const notes = rows.slice(end, end + 2).filter((below) => below.cells.length === 1 && isNote(below.text))
       .map((below) => below.text).join("\n").slice(0, 400);
     for (const data of rows.slice(dataStart, end)) {
@@ -151,9 +258,10 @@ function readBlocks(rows: Row[], page: number, previous?: Header): { blocks: Blo
       });
     }
     if (end >= rows.length - 2) header = { label: row, sample: candidate };
+    for (let i = index; i < end; i += 1) textRows.push(rows[i].text);
     index = end;
   }
-  return { blocks, header, ambiguous };
+  return { blocks, header, ambiguous, text: textRows.join("\n") };
 }
 
 async function assessGraphics(page: PDFPageProxy, width: number, height: number) {
@@ -218,12 +326,12 @@ export async function extractPdf(bytes: Uint8Array, maxPages: number,
       const graphics = await assessGraphics(page, viewport.width, viewport.height);
       const letters = (pageText.match(/[\p{L}\p{N}]/gu) ?? []).length;
       if (letters === 0 && (graphics.hasImage || graphics.hasDrawing) ||
-          letters < 40 && graphics.imageCoverage >= 0.25) throw new PdfError("NEEDS_OCR");
+          letters < 40 && graphics.imageCoverage >= 0.25) throw new PdfError("NEEDS_OCR", index);
       if (graphics.hasImage) graphicsWarnings.push(index);
-      const { blocks, header, ambiguous } = readBlocks(rows, index, previousHeader);
+      const { blocks, header, ambiguous, text } = readBlocks(rows, index, findColumns(rows, viewport.width, previousHeader), previousHeader);
       previousHeader = header;
       if (ambiguous || rotated || /[\uFFFD\p{Co}]/u.test(pageText)) layoutWarnings.push(index);
-      pages.push({ page: index, text: pageText, layout: { width: viewport.width, height: viewport.height, blocks } });
+      pages.push({ page: index, text, layout: { width: viewport.width, height: viewport.height, blocks } });
       page.cleanup();
       progress({ done: index, total: document.numPages });
     }
@@ -245,7 +353,7 @@ export async function extractPdf(bytes: Uint8Array, maxPages: number,
 type WorkerMessage =
   | { kind: "progress"; state: ExtractionProgress }
   | { kind: "result"; result: ExtractedPdf & { chunks: PageChunk[] } }
-  | { kind: "error"; code: PdfCode };
+  | { kind: "error"; code: PdfCode; page?: number };
 
 if (!isMainThread && parentPort) {
   const port = parentPort;
@@ -258,7 +366,9 @@ if (!isMainThread && parentPort) {
       const { buildChunks } = await import("./chunks.js");
       send({ kind: "result", result: { ...result, chunks: buildChunks(result.pages, maxChunks) } });
     } catch (error) {
-      send({ kind: "error", code: error instanceof PdfError ? error.code : "UNSUPPORTED_LAYOUT" });
+      send(error instanceof PdfError
+        ? { kind: "error", code: error.code, page: error.page }
+        : { kind: "error", code: "UNSUPPORTED_LAYOUT" });
     }
   })();
 }
@@ -282,7 +392,7 @@ export async function extractPdfInWorker(bytes: Uint8Array, maxPages: number, ma
       worker.on("message", (message: WorkerMessage) => {
         if (message.kind === "progress") progress(message.state);
         if (message.kind === "result") resolve(message.result);
-        if (message.kind === "error") reject(new PdfError(message.code));
+        if (message.kind === "error") reject(new PdfError(message.code, message.page));
       });
       worker.on("error", () => reject(new PdfError("UNSUPPORTED_LAYOUT")));
       worker.on("exit", () => reject(signal?.reason ?? new PdfError("UNSUPPORTED_LAYOUT")));

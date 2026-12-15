@@ -13,3 +13,7 @@ Codex initially pinned PDF.js 5.7.284 after checking the package and runtime ver
 ## A live table citation that failed
 
 For a fictional finance report, Workers AI found the right value but first elided a neighboring cell with an ellipsis. After the prompt asked for contiguous quotes, the model represented a real header-to-row newline as `<br>` or `<br/>`. The validator initially rejected those spellings. It now accepts them only when they map to an actual newline in contiguous source text. It returns the original PDF excerpt and still rejects omitted cells. A unit case checks both behaviors, and the last live run returned the finance value with a page citation. [Grounding](../server/rag/answer.ts) · [Regression test](../tests/rag.test.ts)
+
+## A sign lost during citation matching
+
+An independent AI review reproduced a positive currency claim from source text with a minus sign or accounting parentheses. The test used a verifier double that accepted the claim so it could exercise the deterministic quote check in isolation. The validator now keeps the sign and amount together for currency symbols and recognized uppercase currency codes. Tests cover complete signed quotes, truncated quotes, and positive claims that conflict with a signed source. This was a validator regression, separate from the live-model results. [Grounding](../server/rag/answer.ts) · [Regression tests](../tests/rag.test.ts)

@@ -204,6 +204,12 @@ export async function runIngestionJob({ db, ai, maxPages, maxChunks, signal }: R
         `, [job.id, job.owner_id, willRetry ? "retry_wait" : "failed", stopping ? null : failure.code,
           retryable, retryDelay, stopping ? 1 : 0]);
         if (!willRetry) {
+          if (failure instanceof PdfError && failure.code === "NEEDS_OCR" && failure.page !== undefined) {
+            await client.query(`
+              UPDATE document_versions SET warnings = jsonb_build_array($3::text)
+              WHERE id = $1 AND owner_id = $2
+            `, [job.version_id, job.owner_id, `PDF page ${failure.page} needs OCR.`]);
+          }
           await client.query(`
             UPDATE documents SET status = 'failed', updated_at = now() WHERE id = $1 AND owner_id = $2
           `, [job.document_id, job.owner_id]);

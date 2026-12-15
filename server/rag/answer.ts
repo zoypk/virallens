@@ -17,6 +17,16 @@ export interface GroundedAnswer {
 
 const abstain = (): GroundedAnswer => ({ status: "abstained", claims: [] });
 
+const currencyCodes = Intl.supportedValuesOf("currency").join("|");
+const currencyPrefix = String.raw`(?:\p{Sc}\s*|(?:${currencyCodes})\s+)`;
+const startsWithAmount = new RegExp(String.raw`^${currencyPrefix}?\d`, "u");
+const detachedSign = new RegExp(String.raw`[(−-]\s*${currencyPrefix}?$`, "u");
+const openAccountingAmount = new RegExp(String.raw`\(\s*${currencyPrefix}?[\d,.]+$`, "u");
+const accountingAmount = new RegExp(String.raw`\(\s*(${currencyPrefix}?[\d,.]+)\s*\)`, "gu");
+const numericToken = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])([-+]?)\s*${currencyPrefix}?(\d[\d,]*(?:\.\d+)?)|(?<=[\p{L}])(\d+)`, "gu",
+);
+
 function excerpt(text: string, quote: string): string | undefined {
   if (!quote.trim()) return;
   const pattern = (value: string) => value.trim().split(/\s+/u)
@@ -32,17 +42,20 @@ function excerpt(text: string, quote: string): string | undefined {
   const match = new RegExp(start + normalized + end, "gu");
   for (const candidate of text.matchAll(match)) {
     const [found] = candidate;
-    const before = text.slice(Math.max(0, candidate.index - 8), candidate.index);
-    const after = text.slice(candidate.index + found.length, candidate.index + found.length + 2);
-    if (/^\d/.test(found) && /(?:\d[.,]|[(−-]\s*[$€£]?\s*)$/.test(before)) continue;
+    const before = text.slice(0, candidate.index);
+    const after = text.slice(candidate.index + found.length);
+    if (/^\d/.test(found) && /\d[.,]$/.test(before)) continue;
+    // Keep minus signs and accounting parentheses attached to quoted amounts.
+    if (startsWithAmount.test(found) && detachedSign.test(before)) continue;
     if (/\d$/.test(found) && /^[.,]\d/.test(after)) continue;
+    if (openAccountingAmount.test(found) && /^\s*\)/.test(after)) continue;
     return found;
   }
 }
 
 function numbers(text: string): Set<string> {
-  const clean = text.replace(/−/g, "-").replace(/\(\s*([$€£]?)(\s*[\d,.]+)\s*\)/g, "-$1$2");
-  const values = clean.matchAll(/(?<![\p{L}\p{N}])([-+]?)[\s$€£]*(\d[\d,]*(?:\.\d+)?)|(?<=[\p{L}])(\d+)/gu);
+  const clean = text.replace(/−/g, "-").replace(accountingAmount, " -$1");
+  const values = clean.matchAll(numericToken);
   return new Set(Array.from(values, ([, sign, plain, adjacent]) => {
     const [integer, fraction] = (plain ?? adjacent).replaceAll(",", "").split(".");
     const whole = integer.replace(/^0+(?=\d)/, "");

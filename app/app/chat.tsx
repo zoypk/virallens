@@ -59,6 +59,9 @@ export function Chat({ documents, conversation, messages, pending, loadingChat, 
   const scroller = useRef<HTMLDivElement>(null);
   const ready = documents.filter(({ status }) => status === 'ready');
   const activeScope = conversation?.scope ?? scope;
+  const scopedDocuments = activeScope === 'all' ? documents : documents.filter(({ id }) => activeScope.includes(id));
+  const scopeIndexing = scopedDocuments.some(({ status }) => status === 'processing' || status === 'updating');
+  const scopeHasWarnings = scopedDocuments.some(({ status, warnings }) => status === 'ready' && warnings.length > 0);
   const scopeTitle = activeScope === 'all' ? 'All ready documents' : `${activeScope.length} selected ${activeScope.length === 1 ? 'PDF' : 'PDFs'}`;
   const hasChatContent = !!(messages.length || pending || loadingChat || error);
 
@@ -111,6 +114,15 @@ export function Chat({ documents, conversation, messages, pending, loadingChat, 
 
       <div className="composer-area">
         <div className="chat-inner">
+          <div role="status" aria-atomic="true">
+            {(scopeIndexing || scopeHasWarnings) && <div className="notice warning mb-2">
+              {scopeIndexing && <p>{activeScope === 'all'
+                ? 'Only ready PDFs are searched while other PDFs in this scope are indexing.'
+                : 'Wait for the selected PDFs to finish indexing before asking.'}</p>}
+              {scopeHasWarnings && <p>Extraction warnings in this scope mean some content may be missing.</p>}
+              <p>Check the document library for details.</p>
+            </div>}
+          </div>
           <form className="composer" onSubmit={(event) => { event.preventDefault(); if (canAsk && draft.trim()) onSend(); }}>
             <label htmlFor="question" className="sr-only">Ask a question</label>
             <textarea id="question" rows={2} maxLength={1000} placeholder="Ask a question about your documents…" value={draft}

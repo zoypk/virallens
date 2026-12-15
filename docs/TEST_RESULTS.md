@@ -27,3 +27,9 @@ These cases are examples from a small set of fictional English PDFs. They give n
 The browser suite now checks the public walkthrough, downloadable sample integrity, video byte ranges, one-click sample upload into a private library, and precise highlighting on the original PDF. It also checks that a repeated quote retains the excerpt without placing a highlight on a guessed location. The upload and chat in these browser tests use the explicit test provider.
 
 The separate public-source check found all four expected anchors on the correct physical pages in two pinned government PDFs. The parser reported possible column or reading-order issues on all three pages. [Public-document evaluation and limitations](EXTERNAL_EVAL.md)
+
+## Document reliability update on December 16, 2026
+
+The expanded checks passed 15 unit tests, seven PostgreSQL and pgvector integration tests, and three Chromium journeys. They cover signed currency quotes, an adjacent table after two-column prose, a scanned-page error that persists through the ingestion job, and chat notices that follow the selected scope. Tests that invoke the chat pipeline use the explicit test provider.
+
+The pinned-source check found all four expected facts again. The two GovInfo benchmark passages now stay together in their original page-one chunks. The USGS table retained the complete year and price row. The hosted five-question model run remains pending a working Workers AI credential. [Public-document evaluation](EXTERNAL_EVAL.md)

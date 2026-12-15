@@ -14,7 +14,6 @@ const progressLabel: Record<Job['phase'], string> = {
 };
 
 const jobMessages: Record<string, string> = {
-  NEEDS_OCR: 'Some pages need OCR. Upload a PDF with selectable text on its pages.',
   ENCRYPTED_PDF: 'This PDF is password-protected. Upload an unlocked copy.',
   INVALID_PDF: 'The PDF could not be read. Try exporting a fresh copy.',
   PDF_TOO_MANY_PAGES: 'This PDF exceeds the page limit.',
@@ -109,6 +108,11 @@ export function LibraryPanel({ library, documents, chats, selectedId, nextCursor
               const { job } = document;
               const status = document.status;
               const ongoing = status === 'processing' || status === 'updating';
+              const errorCode = job?.errorCode;
+              const needsOcr = errorCode === 'NEEDS_OCR';
+              const failureMessage = needsOcr
+                ? `${document.warnings[0] ?? 'This PDF needs OCR.'} Run OCR locally, check that you can select the text, then use Replace.`
+                : (errorCode && jobMessages[errorCode]) || 'This document could not be processed. Try another PDF.';
               return (
                 <li className="document-row" key={document.id}>
                   <div className="document-top"><span className="doc-tile"><FileText size={17} aria-hidden="true" /></span>
@@ -120,8 +124,8 @@ export function LibraryPanel({ library, documents, chats, selectedId, nextCursor
                   <div className="document-status" role="status">
                     <span className={`status-chip ${status}`}><span />{status[0].toUpperCase() + status.slice(1)}</span>
                     {ongoing && job && <p>{progressLabel[job.phase]}{jobProgress(job) && ` · ${jobProgress(job)}`}</p>}
-                    {status === 'failed' && <p className="field-error">{job?.errorCode && jobMessages[job.errorCode] || 'This document could not be processed. Try another PDF.'}</p>}
-                    {document.warnings.map((warning) => <p className="doc-warning" key={warning}>{warning}</p>)}
+                    {status === 'failed' && <p className="field-error">{failureMessage}</p>}
+                    {!needsOcr && document.warnings.map((warning) => <p className="doc-warning" key={warning}>{warning}</p>)}
                   </div>
                   <div className="doc-actions">
                     {status === 'failed' && job?.retryable && <button type="button" disabled={uploadDisabled} onClick={() => onRetry(document.id)}><RefreshCw size={13} aria-hidden="true" /> Retry</button>}

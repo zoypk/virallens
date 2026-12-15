@@ -211,10 +211,10 @@ test('A02/A04/A06/A19 real upload, grounding, idempotency and two isolated accou
 
 test('PDF parser reports unavailable text, encryption and malformed input without publishing', { timeout: 45_000 }, async () => {
   const { client } = ownerAccount;
-  for (const [name, code] of [
+  for (const [name, code, unreadPage] of [
     ['malformed.pdf', 'INVALID_PDF'], ['encrypted.pdf', 'ENCRYPTED_PDF'],
-    ['scanned-only.pdf', 'NEEDS_OCR'], ['mixed-text-image.pdf', 'NEEDS_OCR'],
-  ]) {
+    ['scanned-only.pdf', 'NEEDS_OCR', 1], ['mixed-text-image.pdf', 'NEEDS_OCR', 2],
+  ] as const) {
     const upload = await client.sendPdf(await readFile(`fixtures/pdfs/${name}`), name);
     if (name === 'malformed.pdf' && upload.status === 400) {
       await errorCode(upload, 400, code);
@@ -225,8 +225,11 @@ test('PDF parser reports unavailable text, encryption and malformed input withou
     const { job } = await json(await client.request(`/api/jobs/${jobId}`), jobResponseSchema);
     assert.equal(job.phase, 'failed', name);
     assert.equal(job.errorCode, code, name);
+    assert.equal(job.retryable, false, name);
     const url = `/api/documents/${document.id}`;
-    assert.equal((await json(await client.request(url), documentResponseSchema)).document.status, 'failed');
+    const failed = (await json(await client.request(url), documentResponseSchema)).document;
+    assert.equal(failed.status, 'failed');
+    assert.deepEqual(failed.warnings, unreadPage ? [`PDF page ${unreadPage} needs OCR.`] : []);
     await json(await client.request(url, { method: 'DELETE' }), deletionSchema);
   }
   assert.equal((await client.request('/health/ready')).status, 200);

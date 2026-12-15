@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { Pool } from 'pg';
+import { librarySchema } from '../shared/api.js';
 import { deleteTestAccounts, testDatabaseUrl } from './support/database.js';
 import { budgetQuestion, codeQuestion, syntheticPdf } from './support/synthetic.js';
 
@@ -137,10 +138,41 @@ test('two private sessions upload, inspect citations, replace, delete and sign b
     await expect(page.getByText('other-private-log.pdf', { exact: true })).toBeVisible();
     await upload(page, 'fixtures/pdfs/scanned-only.pdf');
     await expect(page.getByText('Failed', { exact: true })).toBeVisible();
+    await expect(page.getByText('PDF page 1 needs OCR. Run OCR locally, check that you can select the text, then use Replace.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Replace scanned-only.pdf' })).toBeEnabled();
     await page.screenshot({ path: info.outputPath('mobile-unreadable.png') });
     await page.getByRole('button', { name: 'Close library' }).click();
     await expect(page.getByLabel('Ask a question')).toBeEditable();
   } finally {
     await secondSession?.close();
   }
+});
+
+test('the composer reports indexing and extraction warnings only within its scope', async ({ page }) => {
+  await signup(page, 'Scope Reviewer');
+  const cleanName = 'clean-field-log.pdf';
+  const warnedName = 'partial-field-log.pdf';
+  await upload(page, pdfUpload(cleanName, syntheticPdf().bytes));
+  await expect(page.getByText('Ready', { exact: true })).toBeVisible();
+
+  // Hold the extra document states steady while exercising the real composer controls.
+  const library = librarySchema.parse(await (await page.request.get('/api/library')).json());
+  const [ready] = library.documents;
+  library.documents.push(
+    { ...ready, id: randomUUID(), displayName: warnedName, warnings: ['Images were skipped on page 2.'] },
+    { ...ready, id: randomUUID(), displayName: 'replacement-field-log.pdf', status: 'updating', warnings: [] },
+  );
+  await page.route('**/api/library', (route) => route.fulfill({ json: library }));
+  await page.reload();
+
+  const status = page.locator('.composer-area').getByRole('status');
+  await expect(status).toContainText('Only ready PDFs are searched');
+  await expect(status).toContainText('Extraction warnings in this scope');
+  await page.locator('.scope-menu summary').click();
+  await page.getByRole('radio', { name: 'Select documents' }).check();
+  await page.getByRole('checkbox', { name: cleanName }).check();
+  await expect(status).toBeEmpty();
+  await page.getByRole('checkbox', { name: warnedName }).check();
+  await expect(status).toContainText('Extraction warnings in this scope');
+  await expect(status).not.toContainText('indexing');
 });
