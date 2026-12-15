@@ -23,7 +23,11 @@ function excerpt(text: string, quote: string): string | undefined {
   const exact = words.map((word) => word.replace(/[.*+?^$${}()|[\]\\]/g, "\\$&")).join("\\s+");
   const start = /^[\p{L}\p{N}\p{M}]/u.test(quote.trim()) ? "(?<![\\p{L}\\p{N}\\p{M}])" : "";
   const end = /[\p{L}\p{N}\p{M}]$/u.test(quote.trim()) ? "(?![\\p{L}\\p{N}\\p{M}])" : "";
-  const match = new RegExp(start + exact + end, "gu");
+  // Some model outputs spell out line breaks. Bind them to actual source line breaks.
+  const normalized = /<br>/iu.test(quote)
+    ? "(?:" + exact + "|" + exact.replace(/(?:\\s\+)?<br>(?:\\s\+)?/giu, "[^\\S\\r\\n]*\\r?\\n[^\\S\\r\\n]*") + ")"
+    : exact;
+  const match = new RegExp(start + normalized + end, "gu");
   for (const candidate of text.matchAll(match)) {
     const [found] = candidate;
     const before = text.slice(Math.max(0, candidate.index - 8), candidate.index);

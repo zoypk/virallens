@@ -1,0 +1,15 @@
+# AI-assisted development
+
+The assignment brief is in [specs/00_ASSIGNMENT.md](../specs/00_ASSIGNMENT.md), the build prompt is in [prompts/01_BUILD.md](../prompts/01_BUILD.md), and the repository workflow is in [AGENTS.md](../AGENTS.md). The handoff supplied the product objectives and suggested architecture. It contained fictional test PDFs and evaluation cases.
+
+Codex used GPT-6.2 Sol for the frontend, Express API, PDF and retrieval pipeline, and acceptance harness. Each workstream took explicit ownership of its files. Independent review and executable checks are part of the handoff evidence. No fixture answer is imported by the production application.
+
+The runtime answer and validation prompts are versioned with the RAG implementation. They constrain the output to short claims grounded in extracted text and attach evidence IDs that the server resolves.
+
+## An incorrect dependency choice
+
+Codex initially pinned PDF.js 5.7.284 after checking the package and runtime versions. The first `npm audit --omit=dev --audit-level=high` flagged that release under GHSA-hq66-cqwq-w95j. The implementation now pins PDF.js 6.5.438 for both extraction and the source viewer. The same production dependency audit then reported zero vulnerabilities, and CI now checks the lockfile for high-severity advisories. [Advisory](https://github.com/advisories/GHSA-hq66-cqwq-w95j) · [Dependency manifest](../package.json) · [CI checks](../.github/workflows/checks.yml)
+
+## A live table citation that failed
+
+For a fictional finance report, Workers AI found the right value but first elided a neighboring cell with an ellipsis. After the prompt asked for contiguous quotes, the model represented a real header-to-row newline as `<br>`. Both were rejected on the first attempt. The validator now accepts that spelling only when it maps to an actual newline in contiguous source text. It returns the original PDF excerpt and still rejects omitted cells. A unit case checks both behaviors. [Grounding](../server/rag/answer.ts) · [Regression test](../tests/rag.test.ts)

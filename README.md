@@ -1,0 +1,51 @@
+# ViralLens
+
+ViralLens is a private workspace for asking questions about your PDFs. Answers come with page citations you can open alongside the original file. When the available text cannot support a claim, the app can abstain.
+
+[Watch the 83-second demo](docs/demo.mp4). It uses fictional documents and live Workers AI. The last scene explains why an accepted replacement immediately retires the previous version.
+
+## Run locally
+
+Install Docker with Compose and get a [Cloudflare Workers AI API token](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) for your account. Copy `.env.example` to `.env` and set the two Cloudflare values and `BETTER_AUTH_SECRET`. Generate a secret with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Keep `.env` local.
+
+```sh
+docker compose up --build
+```
+
+Open [http://localhost:3000](http://localhost:3000), create an account, and upload a PDF that has selectable text. The bundled [fictional policy](fixtures/pdfs/policy-v1.pdf) is convenient for trying a question such as “What is the hotel reimbursement cap in India?” Try your own PDF as well. Signup and the library can run without an AI token. Inference-dependent actions require real provider credentials.
+
+## What happens to an upload
+
+```mermaid
+flowchart LR
+  Browser["Next.js workspace"] --> Express["Express and Better Auth"]
+  Express --> DB[("Postgres and pgvector")]
+  DB --> Worker["Leased PDF ingestion job"]
+  Worker --> DB
+  Worker --> AI["Cloudflare Workers AI"]
+  Express --> AI
+```
+
+Express serves the static Next.js export and API on the same origin. A session identifies the owner. Postgres stores source bytes, page text, chunks, embeddings, and chats. A leased job extracts the PDF and publishes a version only after its index is complete. Text chunks stay on one physical page, and recognized table rows repeat the column labels alongside values.
+
+The server ranks only eligible chunks from documents owned by the signed-in user. It combines exact vector search with Postgres full-text search. The model proposes short claims and quotes from those excerpts. The server checks citation IDs and literal quotes, asks a second bounded model call to verify claim support, and rechecks the library revision and sources immediately before committing the answer.
+
+## Decisions and trade-offs
+
+- **Freshness over continuity.** An accepted replacement immediately removes the previous version from retrieval. A failed replacement leaves that document unavailable until it is reprocessed. Replacing or deleting one document clears all retained chats for the account. This deliberately avoids keeping stale facts in a separate transcript.
+- **PDF bytes in Postgres.** At demo scale, one database gives source data, index rows, and chat a shared transaction boundary and keeps uploads out of the app container's ephemeral disk. Larger installations would need a separate storage and retention design.
+- **Bounded extraction.** The defaults are 20 MiB and 200 physical pages per PDF, ten documents and 50 MiB of PDFs per account. The parser is intended for selectable text and simple tables. Scans need OCR, and unusual layouts, multi-column reading order, merged cells, and charts can produce missing or ambiguous evidence.
+- **Limited scope.** The app does not run tools, follow links from documents, or browse for answers. OCR, shared libraries, email verification and account recovery are outside this version. Inference and hosting quotas constrain throughput. A slow or sleeping service may delay indexing.
+- **Grounding remains fallible.** Real quotations and a separate support judgment reduce unsupported claims. A missed passage or mixed-up table values can still change the result. Check the original PDF before relying on an answer for a consequential decision.
+
+## Privacy and deletion
+
+Only the signed-in owner can access a document through the app. Source text is processed in plaintext on the server. Cloudflare receives chunks for embeddings and the question and retrieved excerpts for answer generation and verification. Use synthetic data when evaluating the service. On deletion, the app removes the PDF and its derived data from active application storage and clears retained chat. Copies already downloaded and infrastructure backups or provider retention follow their own lifecycles. [Cloudflare terms](https://www.cloudflare.com/terms/) · [Render privacy policy](https://render.com/privacy)
+
+## Development and verification
+
+Use Node 24 and run `npm ci`. Run `npm run lint`, `npm run typecheck`, `npm run test:unit`, and `npm run build`. Point `TEST_DATABASE_URL` at a disposable Postgres database with pgvector, then run `npx playwright install chromium` and `npm run verify`. The integration and browser suites inject an explicit test provider. For real inference, set `RUN_LIVE_AI=1` and run `npm run test:live` against the running Compose application. `LIVE_APP_ORIGIN` can override the local origin.
+
+The [Render Blueprint](render.yaml) describes a Free Docker service and Free Postgres in the same region. Set the Cloudflare values in Render and use the generated authentication secret and internal database connection. Use the service’s HTTPS origin. Confirm account eligibility and the database expiry in Render before sharing a hosted demo. The local Compose command remains available after a hosted database expires.
+
+[AI development notes](docs/AI_USAGE.md) · [Demo outline](docs/DEMO_SCRIPT.md) · [Test results](docs/TEST_RESULTS.md) · [Implementation status](docs/IMPLEMENTATION_STATUS.md)
