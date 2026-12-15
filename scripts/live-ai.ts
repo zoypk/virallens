@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { conversationListSchema, publicConfigSchema } from "../shared/api.js";
+import { conversationListSchema, librarySchema, publicConfigSchema } from "../shared/api.js";
 import { codeQuestion, syntheticPdf } from "../tests/support/synthetic.js";
 import { liveApp } from "./live-app.js";
 
 const origin = new URL(process.env.LIVE_APP_ORIGIN ?? "http://localhost:3000").origin;
 const app = liveApp(origin);
+const peer = liveApp(origin);
 const { request, json, waitForReady, conversation } = app;
 
 async function upload(filename: string, documentId?: string, contents?: Buffer<ArrayBuffer>) {
@@ -36,13 +37,15 @@ const config = publicConfigSchema.parse(await json("/api/limits"));
 assert.equal(config.aiConfigured, true, "The running application needs real Workers AI credentials");
 let documentId: string | undefined;
 let secondDocumentId: string | undefined;
+let peerDocumentId: string | undefined;
 try {
   await app.signUp("live", "Live acceptance");
   documentId = await upload("policy-v1.pdf");
   await waitForReady(documentId);
   let thread = await conversation(documentId);
   const leaveQuestion = "How much annual leave do full-time employees get?";
-  assertFact(await ask(thread, leaveQuestion, "F01 leave"), /18\s+(?:days|working days)/i, 1, 1);
+  const original = await ask(thread, leaveQuestion, "F01 leave");
+  assertFact(original, /18\s+(?:days|working days)/i, 1, 1);
   assertFact(await ask(thread, "What is the hotel reimbursement cap in India?", "F02 India hotel"),
     /(?:INR\s*3,?000|3,?000\s*(?:INR|Indian rupees)|₹\s*3,?000).*per night/i, 2, 1);
   assertFact(await ask(thread, "What is the meal cap in the United Kingdom?", "F03 UK meal"),
@@ -51,8 +54,38 @@ try {
   assert.equal(unknown.status, "abstained");
   assert.deepEqual(unknown.claims, []);
   assert.deepEqual(unknown.citations, []);
+
+  await peer.signUp("live-isolation", "Live isolation acceptance");
+  assert.deepEqual(librarySchema.parse(await peer.json("/api/library")).documents, []);
+  assert.deepEqual(conversationListSchema.parse(await peer.json("/api/conversations")).conversations, []);
+  const peerFilename = "tenant-b-private.pdf";
+  peerDocumentId = await peer.upload(peerFilename, await readFile(new URL(`../fixtures/pdfs/${peerFilename}`, import.meta.url)));
+  await peer.waitForReady(peerDocumentId);
+  assert.deepEqual(librarySchema.parse(await json("/api/library")).documents.map(({ id }) => id), [documentId]);
+  assert.deepEqual(librarySchema.parse(await peer.json("/api/library")).documents.map(({ id }) => id), [peerDocumentId]);
+  const originalFile = `/api/documents/${documentId}/file?version=1`;
+  const peerFile = `/api/documents/${peerDocumentId}/file?version=1`;
+  await (await request(originalFile)).arrayBuffer();
+  await (await peer.request(peerFile)).arrayBuffer();
+  await request(peerFile, "GET", undefined, 404);
+  await peer.request(originalFile, "GET", undefined, 404);
+  await peer.request(`/api/conversations/${thread}`, "GET", undefined, 404);
+  for (const { id } of original.citations) {
+    await peer.request(`/api/citations/${id}`, "GET", undefined, 404);
+  }
+  await peer.request(`/api/documents/${peerDocumentId}`, "DELETE");
+  peerDocumentId = undefined;
+  await peer.signOut();
+  console.log("Live two-account isolation passed");
+
+  const oldThread = thread;
   await upload("policy-v2.pdf", documentId);
   assert.deepEqual(conversationListSchema.parse(await json("/api/conversations")).conversations, []);
+  await request(`/api/conversations/${oldThread}`, "GET", undefined, 404);
+  for (const { id } of original.citations) {
+    await request(`/api/citations/${id}`, "GET", undefined, 404);
+  }
+  await request(originalFile, "GET", undefined, 404);
   await waitForReady(documentId);
   thread = await conversation(documentId);
   const newest = await ask(thread, leaveQuestion, "F06 leave after replacement");
@@ -60,7 +93,12 @@ try {
   assert.ok(newest.citations.every((source) => source.version === 2));
   await request(`/api/documents/${documentId}`, "DELETE");
   await request(`/api/documents/${documentId}/file`, "GET", undefined, 404);
+  await request(`/api/conversations/${thread}`, "GET", undefined, 404);
+  for (const { id } of newest.citations) {
+    await request(`/api/citations/${id}`, "GET", undefined, 404);
+  }
   assert.deepEqual(conversationListSchema.parse(await json("/api/conversations")).conversations, []);
+  assert.deepEqual(librarySchema.parse(await json("/api/library")).documents, []);
   documentId = undefined;
   console.log("Live policy lifecycle passed");
 
@@ -111,6 +149,8 @@ try {
   assert.deepEqual(failures, [], "Live evidence checks failed");
   console.log("Live evidence suite passed");
 } finally {
+  if (peerDocumentId) await peer.request(`/api/documents/${peerDocumentId}`, "DELETE").catch(() => undefined);
+  await peer.signOut().catch(() => undefined);
   if (documentId) await request(`/api/documents/${documentId}`, "DELETE").catch(() => undefined);
   if (secondDocumentId) await request(`/api/documents/${secondDocumentId}`, "DELETE").catch(() => undefined);
   await app.signOut().catch(() => undefined);
