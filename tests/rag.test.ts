@@ -143,10 +143,12 @@ test("grounding binds raw excerpts and rejects adjacent-cell, invented, and unau
   });
   assert.equal(accepted.status, "answered");
   assert.ok(accepted.claims[0].sources[0].quote.includes("Adjustment\nSouth"));
-  const lineBreak = await groundAnswer({ ...input,
-    ai: testAi(answer("Q2 profit was 540.", "Period | Q1 | Q2<br>Profit | 420 | 540")),
-  });
-  assert.equal(lineBreak.claims[0].sources[0].quote, "Period | Q1 | Q2\nProfit | 420 | 540");
+  for (const separator of ["<br>", "<br/>", " <br /> "]) {
+    const lineBreak = await groundAnswer({ ...input,
+      ai: testAi(answer("Q2 profit was 540.", "Period | Q1 | Q2" + separator + "Profit | 420 | 540")),
+    });
+    assert.equal(lineBreak.claims[0].sources[0].quote, "Period | Q1 | Q2\nProfit | 420 | 540");
+  }
   assert.equal((await groundAnswer({ ...input,
     ai: testAi(answer("Q2 profit was 540.", "Period | Q1 | Q2<br>Profit | 540")),
   })).status, "abstained");

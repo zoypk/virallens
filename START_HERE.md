@@ -1,5 +1,7 @@
 # ViralLens: Codex implementation handoff
 
+This file preserves the original implementation handoff. For the finished app, start with the [README](README.md) and [submission checklist](docs/SUBMISSION_CHECKLIST.md).
+
 This is a build specification and test-material pack, **not a finished application**. It is intended to be copied into a new Git repository and implemented by Codex. The supplied PDFs contain entirely fictional information.
 
 ## The agreed scope

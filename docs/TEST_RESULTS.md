@@ -14,7 +14,9 @@ The integration and Chromium suites use an explicit test provider for reproducib
 
 ## Live model observations
 
-Real Cloudflare Workers AI returned the policy leave amounts in both versions, the India hotel and UK meal table values with units, and an abstention for a missing phone number. The test also checked that replacement cleared history and deletion removed the file route. The first live finance question abstained because the model abbreviated an exact quote. A second diagnostic showed the model spelling an actual table newline `<br>`. The resulting narrow normalization preserves the canonical text. A separate live finance probe then returned a verified 540 USD thousands.
+`RUN_LIVE_AI=1 npm run test:live` passed all 10 cases against the production container on Pavill over HTTPS. Eight cases returned sourced answers, one abstained on an unsupported question, and one reported a conflict. Checks included secure HTTP-only signup cookies, correct travel currencies and time bases, the finance table, page 37 of a 48-page manual, a PDF with instruction-like text, a randomized PDF, and two conflicting active policy documents. Replacement switched the leave answer from 18 to 24 days and cleared chat. Deletion removed the file route.
+
+The first live finance question abstained because the model abbreviated an exact quote. A later run showed the model spelling an actual table newline as `<br>` or `<br/>`. The normalization requires a contiguous passage with that line break and returns the original text. The final HTTPS run returned 540 USD thousands with the page 2 citation.
 
 A later leave query included unrelated policy details, which the verifier rejected. The app now preserves independently supported claims that directly answer the question and withholds the unsupported details. Conflicting answers still require support for every reported position.
 

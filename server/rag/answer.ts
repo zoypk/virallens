@@ -18,14 +18,16 @@ export interface GroundedAnswer {
 const abstain = (): GroundedAnswer => ({ status: "abstained", claims: [] });
 
 function excerpt(text: string, quote: string): string | undefined {
-  const words = quote.trim().split(/\s+/u);
-  if (!words[0]) return;
-  const exact = words.map((word) => word.replace(/[.*+?^$${}()|[\]\\]/g, "\\$&")).join("\\s+");
+  if (!quote.trim()) return;
+  const pattern = (value: string) => value.trim().split(/\s+/u)
+    .map((word) => word.replace(/[.*+?^$${}()|[\]\\]/g, "\\$&")).join("\\s+");
+  const exact = pattern(quote);
   const start = /^[\p{L}\p{N}\p{M}]/u.test(quote.trim()) ? "(?<![\\p{L}\\p{N}\\p{M}])" : "";
   const end = /[\p{L}\p{N}\p{M}]$/u.test(quote.trim()) ? "(?![\\p{L}\\p{N}\\p{M}])" : "";
   // Some model outputs spell out line breaks. Bind them to actual source line breaks.
-  const normalized = /<br>/iu.test(quote)
-    ? "(?:" + exact + "|" + exact.replace(/(?:\\s\+)?<br>(?:\\s\+)?/giu, "[^\\S\\r\\n]*\\r?\\n[^\\S\\r\\n]*") + ")"
+  const lines = quote.split(/<br\s*\/?\s*>/iu);
+  const normalized = lines.length > 1 && lines.every((line) => line.trim())
+    ? "(?:" + exact + "|" + lines.map(pattern).join("[^\\S\\r\\n]*\\r?\\n[^\\S\\r\\n]*") + ")"
     : exact;
   const match = new RegExp(start + normalized + end, "gu");
   for (const candidate of text.matchAll(match)) {

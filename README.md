@@ -48,4 +48,6 @@ Use Node 24 and run `npm ci`. Run `npm run lint`, `npm run typecheck`, `npm run 
 
 The [Render Blueprint](render.yaml) describes a Free Docker service and Free Postgres in the same region. Set the Cloudflare values in Render and use the generated authentication secret and internal database connection. Use the service’s HTTPS origin. Confirm account eligibility and the database expiry in Render before sharing a hosted demo. The local Compose command remains available after a hosted database expires.
 
-[AI development notes](docs/AI_USAGE.md) · [Demo outline](docs/DEMO_SCRIPT.md) · [Test results](docs/TEST_RESULTS.md) · [Implementation status](docs/IMPLEMENTATION_STATUS.md)
+For a private HTTPS reverse proxy, set `APP_ORIGIN` to the origin people open. Keep the Compose listener on loopback. Set `TRUST_PROXY_HOPS=1` only when every request reaches Express through exactly one trusted proxy.
+
+[AI development notes](docs/AI_USAGE.md) · [Demo outline](docs/DEMO_SCRIPT.md) · [Test results](docs/TEST_RESULTS.md) · [Submission checklist](docs/SUBMISSION_CHECKLIST.md)

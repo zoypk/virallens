@@ -8,6 +8,7 @@ const environment = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: envInteger(3000, 65535),
   APP_ORIGIN: optionalText,
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(1).optional(),
   RENDER_EXTERNAL_URL: optionalText,
   BETTER_AUTH_URL: optionalText,
   BETTER_AUTH_SECRET: z.string().min(32),
@@ -51,7 +52,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
   return {
     port: values.PORT,
     appOrigin: site.origin,
-    trustProxy: env.RENDER === 'true' ? 1 : false,
+    trustProxy: (values.TRUST_PROXY_HOPS ?? (env.RENDER === 'true' ? 1 : 0)) || false,
     authSecret: values.BETTER_AUTH_SECRET,
     secureCookies: site.protocol === 'https:',
     databaseUrl: values.DATABASE_URL,

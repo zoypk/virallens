@@ -6,6 +6,7 @@ import {
   acceptedSchema, answerSchema, citationResponseSchema, conversationListSchema,
   conversationResponseSchema, documentResponseSchema, errorSchema, publicConfigSchema,
 } from "../shared/api.js";
+import { codeQuestion, syntheticPdf } from "../tests/support/synthetic.js";
 
 const origin = new URL(process.env.LIVE_APP_ORIGIN ?? "http://localhost:3000").origin;
 let cookie = "";
@@ -26,9 +27,10 @@ async function json(path: string, method = "GET", body?: BodyInit, expected = 20
   return (await request(path, method, body, expected)).json();
 }
 
-async function upload(filename: string, documentId?: string) {
+async function upload(filename: string, documentId?: string, contents?: Buffer<ArrayBuffer>) {
   const data = new FormData();
-  data.append("file", new Blob([await readFile(new URL(`../fixtures/pdfs/${filename}`, import.meta.url))], { type: "application/pdf" }), filename);
+  const bytes = contents ?? await readFile(new URL(`../fixtures/pdfs/${filename}`, import.meta.url));
+  data.append("file", new Blob([bytes], { type: "application/pdf" }), filename);
   const path = documentId ? `/api/documents/${documentId}/replace` : "/api/documents";
   return acceptedSchema.parse(await json(path, "POST", data, 202)).document.id;
 }
@@ -78,8 +80,13 @@ const signup = await request("/api/auth/sign-up/email", "POST", JSON.stringify({
 }));
 cookie = signup.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
 assert.ok(cookie);
+if (origin.startsWith("https:")) {
+  assert.ok(signup.headers.getSetCookie().some((value) => /;\s*Secure(?:;|$)/i.test(value) && /;\s*HttpOnly(?:;|$)/i.test(value)),
+    "HTTPS signup should set a secure, HTTP-only session cookie");
+}
 
 let documentId: string | undefined;
+let secondDocumentId: string | undefined;
 try {
   documentId = await upload("policy-v1.pdf");
   await waitForReady(documentId);
@@ -132,8 +139,29 @@ try {
       documentId = undefined;
     }
   }
+  const unseen = syntheticPdf();
+  documentId = await upload("new-field-log.pdf", undefined, unseen.bytes);
+  await waitForReady(documentId);
+  thread = await conversation(documentId);
+  const fresh = await ask(thread, codeQuestion, "F28 randomized unfamiliar PDF");
+  assertFact(fresh, new RegExp(String(unseen.code)), unseen.codePage, 1);
+  await request(`/api/documents/${documentId}`, "DELETE");
+  documentId = undefined;
+
+  documentId = await upload("policy-v2.pdf");
+  secondDocumentId = await upload("conflicting-policy.pdf");
+  await Promise.all([waitForReady(documentId), waitForReady(secondDocumentId)]);
+  thread = await conversation(documentId, secondDocumentId);
+  const conflict = await ask(thread, leaveQuestion, "F17 conflicting current policies");
+  assert.equal(conflict.status, "conflict");
+  assert.match(conflict.claims.map(({ text }) => text).join(" "), /\b24\b/);
+  assert.match(conflict.claims.map(({ text }) => text).join(" "), /\b20\b/);
+  assert.ok([documentId, secondDocumentId].every((id) =>
+    conflict.citations.some((source) => source.documentId === id && source.page === 1)));
   assert.deepEqual(failures, [], "Live evidence checks failed");
+  console.log("Live evidence suite passed");
 } finally {
   if (documentId) await request(`/api/documents/${documentId}`, "DELETE").catch(() => undefined);
+  if (secondDocumentId) await request(`/api/documents/${secondDocumentId}`, "DELETE").catch(() => undefined);
   await request("/api/auth/sign-out", "POST", "{}").catch(() => undefined);
 }
