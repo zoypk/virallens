@@ -6,7 +6,8 @@ export type OcrText = { lines: string[]; ignoredBorder: boolean };
 export type OcrResult = OcrText | { code: OcrFailure };
 
 const imageSide = 2_000;
-const maxPageMs = 12_000;
+const maxPreflightMs = 12_000;
+const maxPageMs = 20_000;
 export const maxOcrMs = 55_000;
 export const maxImagePixels = 12_000_000;
 const maxPageImagePixels = 20_000_000;
@@ -39,7 +40,7 @@ async function run(tool: string, args: string[], input: Uint8Array, maxBuffer: n
 }
 
 export async function oversizedImagePage(input: Uint8Array, lifetime: AbortSignal): Promise<number | undefined> {
-  const signal = AbortSignal.any([lifetime, AbortSignal.timeout(maxPageMs)]);
+  const signal = AbortSignal.any([lifetime, AbortSignal.timeout(maxPreflightMs)]);
   const { stdout } = await run("pdfimages", ["-list", "-"], input, 512_000, signal);
   const rows = stdout.toString("utf8").trimEnd().split("\n");
   if (!rows[0]?.startsWith("page") || !rows[1]?.startsWith("---")) throw new Error("Unknown pdfimages output");

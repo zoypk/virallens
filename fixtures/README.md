@@ -4,7 +4,9 @@ These are original, entirely fictional documents prepared for this handoff. They
 
 The application must not import these documents, expected answers, or scenario definitions as a production knowledge base. Only users' actual uploads enter their library. Tests can upload these PDFs through the same path as ordinary files.
 
-The reviewer guide offers byte-for-byte copies of `policy-v1.pdf`, `policy-v2.pdf` and `scanned-only.pdf` in `public/samples/`. If a fixture changes, update its public copy and verify it against `manifest.json`.
+The reviewer guide offers byte-for-byte copies of `policy-v1.pdf` and `policy-v2.pdf` in `public/samples/`. If a policy fixture changes, update its public copy and verify it against `manifest.json`.
+
+The public OCR walkthrough uses the original fictional Cedar Ridge Depot dispatch notice, also CC0-1.0. It is a one-page raster-only PDF that says “The courier pickup fee is 26 US dollars per box.” The shipped `public/samples/depot-dispatch-scan.pdf` is 69,108 bytes with SHA-256 `cb8845c189eb1637aa46b5c3e3d53417d3752209386bc7b49ead9c5a3b11167a`. Recreate the layout with `node --import tsx scripts/create-review-scan.ts` after installing Playwright Chromium. It uses Arial and writes a candidate to `work/submission/ocr-sources/`. Chromium and font versions can change the rendered bytes. The scanned-only and mixed fixtures below still exercise pages containing instruction-like prose.
 
 ## Files
 

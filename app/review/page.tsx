@@ -66,13 +66,13 @@ export default function ReviewPage() {
             </li>
             <li>
               <h3>Try a scanned PDF</h3>
-              <p>Download this fictional scan and upload it with <strong>Choose PDF</strong>. Wait for <strong>Ready</strong>, then ask the question below. The note printed on the scan describes the older text-only workflow.</p>
+              <p>Download the fictional dispatch notice and upload it with <strong>Choose PDF</strong>. Wait for <strong>Ready</strong>, then ask the question below.</p>
               <p>Open the citation and compare the <strong>OCR-transcribed excerpt</strong> with the original scanned page.</p>
               <dl className={styles.checks}>
-                <div><dt>What is the visitor meal allowance?</dt>
-                  <dd><strong>INR 444</strong><small>scanned-only.pdf · version 1 · page 1</small></dd></div>
+                <div><dt>What is the courier pickup fee per box?</dt>
+                  <dd><strong>26 US dollars per box</strong><small>depot-dispatch-scan.pdf · version 1 · page 1</small></dd></div>
               </dl>
-              <a className="button secondary" href="/samples/scanned-only.pdf" download><Download size={16} aria-hidden="true" /> Download scanned-only.pdf</a>
+              <a className="button secondary" href="/samples/depot-dispatch-scan.pdf" download><Download size={16} aria-hidden="true" /> Download depot-dispatch-scan.pdf</a>
             </li>
           </ol>
         </section>

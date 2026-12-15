@@ -68,3 +68,43 @@ Render deploy `dep-dcgos1ijnfac739m86og` ran commit [`8c2f2f7`](https://github.c
 | E05 | Pass, abstained | No claims returned | — | 2,198 ms |
 
 All five cases passed in this run. Both PDFs produced reading-order warnings, and the four answers met their claim and citation checks. This evaluation covers two text-based public PDFs and five questions. It provides no estimate for scanned PDFs or unfamiliar layouts in general.
+
+## Expanded hosted Workers AI run on December 16, 2026 IST
+
+Render deploy `dep-dcgpfi0ae00c73egv2d0` ran commit [`81dd02d`](https://github.com/zoypk/virallens/commit/81dd02d6e1206d04e57a912d9c896f4998dd3353) with `@cf/baai/bge-base-en-v1.5` embeddings and `@cf/meta/llama-3.3-70b-instruct-fp8-fast` for answer generation and support verification. The benchmark started at 19:42 UTC on December 15. Chat latency measures the client request from send to reply, excluding upload, indexing, pacing, and citation lookups.
+
+**16 of 23 passed.** Thirteen questions returned a supported answer, all three intended abstentions were correct, and seven answerable questions returned no claims or citations. All 23 chat requests returned HTTP 200. The English PDF cases passed 16 of 18. All five Spanish-to-English probes abstained, so this evaluation provides no evidence of dependable cross-language retrieval. The median chat time was 5,104 ms across 23 requests, with a range of 1,958–12,809 ms.
+
+The [full JSON Lines record](external-eval-hosted-81dd02d.jsonl) contains each exact question, expected fact, returned claim, per-claim citation excerpt, version and physical page, HTTP outcome, and latency. Review of the complete returned claims found no materially unsupported extra assertions in this run. For E08 the answer cited the corroborating narrative on page 9, an accepted alternative to the table on page 22. The excerpts for E06 and E09 cite the relevant table rows. The pressure units are in the headers on those PDF pages.
+
+| Case | Expected evidence or distractor | Hosted result | Returned answer summary | Cited version and physical page | Chat ms |
+| --- | --- | --- | --- | --- | ---: |
+| E01 | p1 | Pass | A slow walk when passing people on foot or bicycle | v1 p1 | 6,728 |
+| E02 | p1 | Pass | Six feet maximum for a pet leash | v1 p1 | 4,053 |
+| E03 | p1 | Pass | $12.54 per metric ton in 2023 | v1 p1 | 5,323 |
+| E04 | p2 | Pass | Crushed stone, especially in more densely populated parts of the Eastern U.S. | v1 p2 | 5,286 |
+| E05 | p1, Canadian import share | Pass | Abstained on Canadian unit price | — | 2,768 |
+| E06 | p17 or p15 | Pass | 950 millibars at Keaton Beach landfall | v1 p17 | 5,081 |
+| E07 | p4, p5, p15, or p17 | Pass | 100 knots at landfall in a follow-up | v1 p4 | 5,390 |
+| E08 | p22 or p9 | Pass | Wind knocked down a tree in Valdosta, Georgia | v1 p9 | 6,275 |
+| E09 | p18 | Pass | 1014.3 millibars for ship 9HA463 at 1000 UTC on August 30 | v1 p18 | 5,199 |
+| E10 | p18, blank ship pressure cell | Pass | Abstained on the missing pressure | — | 2,387 |
+| E11 | p24 | Pass | Eight characters for a user-chosen password under Revision 3 | v1 p24 | 4,112 |
+| E12 | p24 or p25 | Pass | Six characters for a randomly generated secret in a follow-up | v1 p25 | 8,132 |
+| E13 | p21 or p22 | Miss | Abstained on the AAL3 inactivity timeout of 15 minutes | — | 3,975 |
+| E14 | p25 | Pass | 15 characters for a single-factor password after replacing Revision 3 with Revision 4 | v2 p25 | 4,424 |
+| E15 | p25 | Miss | Abstained on the eight-character minimum for a password used only in MFA | — | 4,714 |
+| E16 | p63 | Pass | At least two notification addresses per account | v2 p63 | 5,768 |
+| E17 | p58, minimum randomness in bits | Pass | Abstained on the maximum printed length of a saved recovery code | — | 5,559 |
+| E18 | p128 | Pass | The change log added requirements for syncable authenticators | v2 p128 | 3,833 |
+| E19 | p5, Spanish | Miss | Abstained on legal adulthood at age 18 | — | 9,473 |
+| E20 | p6, Spanish | Miss | Abstained on the 72-hour detention limit | — | 5,104 |
+| E21 | p23, Spanish | Miss | Abstained on the one-tenth share needed to propose a motion of no confidence | — | 12,809 |
+| E22 | p23, Spanish | Miss | Abstained on the five-day wait before a vote in a follow-up | — | 1,958 |
+| E23 | p36, Spanish | Miss | Abstained on the three-fifths threshold in each chamber for an ordinary constitutional amendment | — | 3,545 |
+
+All six uploads indexed, including the 129-page revision, and every served PDF matched its publisher hash. The runner confirmed 404 responses for Revision 3’s file and extracted page, 11 prior conversations, and 10 prior citations immediately after replacement. Final cleanup removed five active files and confirmed that eight remaining conversation routes and three remaining citation routes returned 404.
+
+The source check found the passages for all seven false abstentions, including the exact AAL3 provision in the page 21 chunk for E13. That check establishes extraction. The hosted response alone cannot distinguish a retrieval miss, an answer-generation abstention, a rejected quotation, or a support-verification refusal. The corpus is a single run on text PDFs with preselected facts, including one Spanish document. Its pass rate cannot establish general accuracy or rank systems tested on different suites.
+
+An offline PostgreSQL full-text replay rebuilt the pinned chunks and used the production English `ts_rank_cd` and phrase bonus, breaking ties by physical page and chunk ordinal. The correct E15 chunk ranked 52 using the follow-up alone and 2 after adding the preceding password question. The original lexical retrieval kept 24 candidates. For E13 the exact page 21 chunk ranked third. The hosted path also uses embeddings, fuses the rankings, and checks grounding.

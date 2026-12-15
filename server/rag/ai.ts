@@ -16,6 +16,7 @@ export interface AnswerInput {
 
 export interface VerificationInput {
   question: string;
+  previousQuestions: readonly string[];
   status: "answered" | "conflict";
   claims: readonly {
     text: string;
@@ -63,6 +64,7 @@ const embeddingResult = z.object({
 });
 const embeddingBatch = z.array(vector).max(embeddingBatchSize);
 const chatResult = z.object({ response: z.union([z.string().max(16_000), z.record(z.string(), z.unknown())]) });
+const maxStructuredBytes = 18_000;
 
 export function validatedVectors(values: unknown, expected: number): number[][] {
   const parsed = embeddingBatch.safeParse(values);
@@ -139,7 +141,7 @@ export function createCloudflareAi({ accountId, apiToken, embeddingModel = defau
 
   async function structured(prompt: string, input: object, schema: z.ZodType, maxTokens: number): Promise<unknown> {
     const content = JSON.stringify(input);
-    if (Buffer.byteLength(content) > 18_000) throw new AiError("AI_UNAVAILABLE", false);
+    if (Buffer.byteLength(content) > maxStructuredBytes) throw new AiError("AI_UNAVAILABLE", false);
     const raw = await run(chatModel, {
       messages: [{ role: "system", content: prompt }, { role: "user", content }],
       response_format: { type: "json_schema", json_schema: z.toJSONSchema(schema, { io: "input" }) },
@@ -171,7 +173,7 @@ export function createCloudflareAi({ accountId, apiToken, embeddingModel = defau
       return result.data.data;
     },
     generate: (input) => structured(answerPrompt, input, answerSchema, 1_100),
-    verify: ({ question, status, claims }) => {
+    verify: ({ question, previousQuestions, status, claims }) => {
       const evidenceById: Record<string, string> = {};
       const cited = claims.map(({ text, evidence }) => ({
         text,
@@ -180,7 +182,10 @@ export function createCloudflareAi({ accountId, apiToken, embeddingModel = defau
           return { sourceId, quote };
         }),
       }));
-      return structured(verificationPrompt, { question, status, claims: cited, evidenceById }, verificationSchema, 160);
+      const input = { question, status, claims: cited, evidenceById };
+      const contextual = { ...input, previousQuestions };
+      const review = Buffer.byteLength(JSON.stringify(contextual)) <= maxStructuredBytes ? contextual : input;
+      return structured(verificationPrompt, review, verificationSchema, 160);
     },
   };
 }

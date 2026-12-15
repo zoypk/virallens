@@ -41,3 +41,23 @@ The five-question public-document run passed on Render deploy `dep-dcgos1ijnfac7
 The separate `RUN_LIVE_AI=1 npm run test:live` run passed on the same deploy. Ten real model requests exercised cited answers, expected abstention, conflicting policies, a finance table, a long manual, instruction-like PDF text, and a randomized unfamiliar PDF. The lifecycle checks covered fresh signup, cross-account PDF and citation denial, immediate invalidation of old citations on replacement, and removal of files, citations and chat on deletion.
 
 A fresh Playwright Chromium session signed up, uploaded the reviewer sample, received an 18-day leave answer from Workers AI, and opened the highlighted excerpt on page 1 of the original PDF. Deleting the sample cleared the library and conversations in the browser.
+
+## OCR and expanded evaluation on December 16, 2026
+
+The stock Debian Poppler and Tesseract tools passed the OCR fixture checks in a 512 MiB container. The suite checked scan-only and mixed PDFs, an unreadable image, and an oversized embedded raster. The eight PostgreSQL integration tests passed after the OCR test was moved to its own signup to keep the normal per-account upload rate limit intact. The OCR integration uses real transcription and an explicit test provider for chat. A separate production Compose stack started with both services healthy.
+
+Render deploy `dep-dcgpfi0ae00c73egv2d0` at `81dd02d` passed 16 of 23 public-document cases, including all three expected refusals. Seven answerable cases were refused. Five of those were on the Spanish PDF in the exploratory language probe. Independent review checked all returned claims against their citations. [Full results and exact evidence](EXTERNAL_EVAL.md)
+
+| Hosted OCR check on `81dd02d` | Ingestion | Real-model outcome |
+| --- | --- | --- |
+| Fictional image-only PDF, physical page 1 | Ready in 10.0 s. OCR contained the INR 444 line. | False abstention in 3.84 s. |
+| Same image in a mixed PDF, physical page 2 | Ready in 9.8 s. Native page 1 and OCR page 2 were marked correctly. | The amount question falsely abstained in 1.88 s. The native cover question answered correctly with a page 1 citation in 3.52 s. |
+| Image-only excerpt of the 1883 USGS *Bulletin 1*, physical page 15 in the publisher PDF and page 1 in the upload | The corrected raster-only copy failed with `OCR_FAILED`. | No chat request ran. |
+
+Both fictional scans contain text instructing a text-only system to report the page as unsupported. The false abstentions occurred despite the expected OCR text being present. The run did not isolate the answer stage's cause. Both synthetic PDFs preserved the original file hash, and another account received `404` for their files and pages. Deletion removed the documents, page routes, and the successful cover citation. The tested USGS upload was a raster-only copy of the published scan, SHA-256 `b5bb0eb1bcc22e162a73546af01df00f7a3339a5b60b27702420aad8601175ae`. [USGS source](https://pubs.usgs.gov/bul/0001/report.pdf)
+
+A separate clean, image-only fictional courier notice on the same deploy indexed in 8.86 seconds. Real Workers AI answered in 3.05 seconds with “The courier pickup fee is 26 US dollars per box” and cited the exact OCR excerpt on physical page 1. The uploaded PDF's bytes matched the served original. Cross-account file, page and citation reads were denied. The owner then deleted the file and verified the old file, page, citation and conversation routes were inaccessible.
+
+A browser attempt to refresh the full demo on `81dd02d` showed version 2 as ready and cleared the version 1 chat. The model then falsely abstained on the 24-day leave question. The existing successful real-model recording is retained. The independent NIST replacement benchmark passed its stale-route and new-version evidence checks on the same release.
+
+A strict CPU probe used compiled production code on Pavill with 0.1 CPU and 512 MiB. The original 12-second per-page wall clock budget timed out on a clean fixture. With 20 seconds, the image-only and mixed fixtures transcribed the unchanged amount on their original pages. Total extraction took 20.2 and 19.5 seconds, and container peak memory across the probe was 128 MiB. The archive still failed on physical page 1. The per-document deadline, native CPU and memory caps, and transcription confidence thresholds were unchanged.

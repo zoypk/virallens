@@ -19,19 +19,24 @@ test('reviewers download the public samples and index a private copy from the em
   await expect(page).toHaveURL(/\/review\/$/);
   await expect(page.getByRole('heading', { name: 'Follow the answer back to the PDF.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Try a scanned PDF' })).toBeVisible();
-  await expect(page.getByText('INR 444', { exact: true })).toBeVisible();
+  await expect(page.getByText('26 US dollars per box', { exact: true })).toBeVisible();
   expect((await page.request.get('/review/__next.review.__PAGE__.txt')).status()).toBe(200);
 
   const manifestSchema = z.object({ fixtures: z.array(z.object({ file: z.string(), sha256: z.string() })) });
   const manifest = manifestSchema.parse(JSON.parse(await readFile('fixtures/manifest.json', 'utf8')));
-  for (const filename of ['policy-v1.pdf', 'policy-v2.pdf', 'scanned-only.pdf']) {
+  const sampleFiles = [
+    ...['policy-v1.pdf', 'policy-v2.pdf'].map((filename) => ({
+      filename, sha256: manifest.fixtures.find(({ file }) => file === `pdfs/${filename}`)?.sha256,
+    })),
+    { filename: 'depot-dispatch-scan.pdf', sha256: 'cb8845c189eb1637aa46b5c3e3d53417d3752209386bc7b49ead9c5a3b11167a' },
+  ];
+  for (const { filename, sha256 } of sampleFiles) {
     const pending = page.waitForEvent('download');
     await page.getByRole('link', { name: `Download ${filename}` }).click();
     const download = await pending;
     expect(download.suggestedFilename()).toBe(filename);
     const bytes = await readFile(await download.path());
-    const expected = manifest.fixtures.find(({ file }) => file === `pdfs/${filename}`);
-    expect(createHash('sha256').update(bytes).digest('hex')).toBe(expected?.sha256);
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(sha256);
   }
   expect((await page.request.get('/samples/finance-report.pdf')).status()).toBe(404);
   const player = page.getByLabel('Recorded ViralLens walkthrough');

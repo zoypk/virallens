@@ -7,7 +7,8 @@
 - Architecture, trade-offs, privacy, and limitations · [README](../README.md)
 - Build prompts and an observed AI mistake · [AI development notes](AI_USAGE.md)
 - Automated and live verification · [test results](TEST_RESULTS.md)
-- Reproducible public-document evaluation · [sources, five real-model outcomes, and commands](EXTERNAL_EVAL.md)
+- Reproducible public-document evaluation · [six pinned PDFs, 23 real-model outcomes, and commands](EXTERNAL_EVAL.md)
+- OCR · [scan walkthrough](https://virallens-l9ss.onrender.com/review/) and [hosted OCR results and limits](TEST_RESULTS.md)
 
 ## Reviewer access
 
